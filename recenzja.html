@@ -363,6 +363,13 @@ function t(key, vars) {
 
 // Komunikaty Workera są po polsku; w EN tłumaczymy je tutaj.
 const WORKER_ERR_EN = {
+  'Najpierw odbierz kod zaproszenia.': 'Claim the invite code first.',
+  'Limit zapytań dla tej grupy na tę godzinę został wyczerpany. Spróbuj później.': 'Your group has used up its request limit for this hour. Please try again later.',
+  'Brak tytułu wyniku.': 'The result title is missing.',
+  'Treść wyniku jest zbyt długa.': 'The result is too long.',
+  'Nieprawidłowe zapytanie.': 'Invalid request.',
+  'Błąd serwera.': 'Server error. Please try again.',
+  'Nie znaleziono.': 'Not found.',
   'Brak hasła': 'Enter your group password.',
   'Nieprawidłowe hasło grupy': 'Invalid group password.',
   'Dostęp dla tej grupy został zamknięty': 'Access for this group has been closed.',
@@ -833,10 +840,26 @@ async function submitReview() {
   const btn = document.getElementById('review-submit-btn');
   btn.disabled = true; btn.textContent = t('rev.saving');
 
+  const reviewer = CURRENT_INVITE.reviewer_ksywa ||
+    (document.getElementById('reviewer-nick-input').value || '').trim();
+
   try {
+    // Worker zapisuje ocenę tylko dla kodu odebranego przez tę osobę.
+    // Przy wznowieniu z wersji roboczej (np. po odblokowaniu kodu przez
+    // prowadzącego) kod mógł wrócić do stanu "open", więc odbieramy go
+    // ponownie. Dla tej samej osoby /invites/claim niczego nie zmienia.
+    const claimRes = await fetch(WORKER + '/invites/claim', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ code: getSessionCode(), invite_code: CURRENT_CODE, reviewer_ksywa: reviewer })
+    });
+    if (!claimRes.ok) {
+      const claimData = await claimRes.json().catch(function() { return {}; });
+      throw new Error(workerErr(claimData.error, 'rev.err'));
+    }
+
     const res = await fetch(WORKER + '/reviews', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ code: getSessionCode(), invite_code: CURRENT_CODE, scores: scores, comments: comments, reviewer_ksywa: CURRENT_INVITE.reviewer_ksywa || null })
+      body: JSON.stringify({ code: getSessionCode(), invite_code: CURRENT_CODE, scores: scores, comments: comments, reviewer_ksywa: reviewer || null })
     });
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(workerErr(data.error, 'rev.err'));

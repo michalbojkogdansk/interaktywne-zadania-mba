@@ -291,6 +291,13 @@ function t(key, vars) {
 
 // Komunikaty Workera są po polsku; w EN tłumaczymy je tutaj.
 const WORKER_ERR_EN = {
+  'Najpierw odbierz kod zaproszenia.': 'Claim the invite code first.',
+  'Limit zapytań dla tej grupy na tę godzinę został wyczerpany. Spróbuj później.': 'Your group has used up its request limit for this hour. Please try again later.',
+  'Brak tytułu wyniku.': 'The result title is missing.',
+  'Treść wyniku jest zbyt długa.': 'The result is too long.',
+  'Nieprawidłowe zapytanie.': 'Invalid request.',
+  'Błąd serwera.': 'Server error. Please try again.',
+  'Nie znaleziono.': 'Not found.',
   'Brak hasła': 'Enter your group password.',
   'Nieprawidłowe hasło grupy': 'Invalid group password.',
   'Dostęp dla tej grupy został zamknięty': 'Access for this group has been closed.',
@@ -519,8 +526,12 @@ async function checkMyReview() {
       const critLabels = MBA_LANG === 'en' ? CRIT_LABELS_EN : CRIT_LABELS;
       Object.keys(CRIT_LABELS).forEach(function(key) {
         if (!(key in data.scores)) return;
-        rows += '<tr><td>' + critLabels[key] + '</td><td>' + data.scores[key] + ' / 5</td></tr>';
-        total += data.scores[key]; count++;
+        // Ocenę wpisuje inna osoba: pokazujemy tylko liczbę całkowitą 0-5,
+        // nigdy surowy tekst (wcześniej trafiał do innerHTML).
+        const v = Number(data.scores[key]);
+        if (!Number.isInteger(v) || v < 0 || v > 5) return;
+        rows += '<tr><td>' + critLabels[key] + '</td><td>' + v + ' / 5</td></tr>';
+        total += v; count++;
       });
       const avg = count ? (total / count).toFixed(1) : '—';
       resultBox.style.display = '';
