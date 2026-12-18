@@ -1074,7 +1074,7 @@ ${audit ? `## 🔍 Data Audit\n\n${audit}\n` : '> Brak Data Audit.'}`;
       showSuccess(nick, ans, audit, _kData.number || true);
     } else {
       const err = await res.json();
-      showError(`GitHub odpowiedział błędem: ${err.message || res.status}`);
+      showError(`GitHub odpowiedział błędem: ${err.error || err.message || res.status}`);
     }
   } catch (e) {
     showError('Brak połączenia z internetem lub błąd sieci. Sprawdź połączenie i spróbuj ponownie.');

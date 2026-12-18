@@ -215,7 +215,7 @@ const I18N = {
     'noinv.h': 'Brak wygenerowanego kodu',
     'noinv.p': 'Twoje ćwiczenie zostało zapisane, ale nie wygenerowano jeszcze kodu dla recenzenta.',
     'pending.h': 'Czeka na recenzję',
-    'pending.claimed': 'Kod został odebrany przez {r}, ocena jeszcze nie została zapisana.',
+    'pending.claimed': 'Ktoś odebrał Twój kod, ocena jeszcze nie została zapisana.',
     'pending.none': 'Nikt jeszcze nie odebrał Twojego kodu do recenzji.',
     'done.h': 'Ocena gotowa',
     'done.meta': 'Recenzent: {r} &middot; średnia: {avg} / 5',
@@ -257,7 +257,7 @@ const I18N = {
     'noinv.h': 'No code generated',
     'noinv.p': 'Your exercise was saved, but no code for a reviewer has been generated yet.',
     'pending.h': 'Waiting for review',
-    'pending.claimed': 'The code was claimed by {r}, but the review has not been saved yet.',
+    'pending.claimed': 'Someone has claimed your code, but the review has not been saved yet.',
     'pending.none': 'Nobody has claimed your review code yet.',
     'done.h': 'Review ready',
     'done.meta': 'Reviewer: {r} &middot; average: {avg} / 5',
@@ -298,6 +298,8 @@ const WORKER_ERR_EN = {
   'Nieprawidłowe zapytanie.': 'Invalid request.',
   'Błąd serwera.': 'Server error. Please try again.',
   'Nie znaleziono.': 'Not found.',
+  'Nie udało się zapisać wyniku. Spróbuj ponownie.': 'Could not save the result. Please try again.',
+  'Z tego połączenia zapisano w tej godzinie zbyt wiele wyników. Spróbuj później.': 'Too many results were saved from this connection in the last hour. Please try again later.',
   'Brak hasła': 'Enter your group password.',
   'Nieprawidłowe hasło grupy': 'Invalid group password.',
   'Dostęp dla tej grupy został zamknięty': 'Access for this group has been closed.',
@@ -518,7 +520,7 @@ async function checkMyReview() {
     } else if (data.status === 'pending') {
       resultBox.style.display = '';
       resultBox.innerHTML = '<div class="result-status">' + t('pending.h') + '</div><div class="result-detail">' +
-        (data.reviewerKsywa ? t('pending.claimed', { r: escapeHtml(data.reviewerKsywa) }) : t('pending.none')) +
+        ((data.claimed || data.reviewerKsywa) ? t('pending.claimed') : t('pending.none')) +
         '</div>';
     } else if (data.status === 'completed') {
       let rows = '';

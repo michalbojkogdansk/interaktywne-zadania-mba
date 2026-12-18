@@ -190,10 +190,11 @@
           <div>
             <span class="field-label">Hasło dostępu</span>
             <div style="position:relative;display:flex;align-items:center;">
-              <input type="password" id="new-password" placeholder="np. MBA-ZWA-2026" autocomplete="new-password" style="width:100%;padding-right:44px;" />
+              <input type="password" id="new-password" placeholder="np. K7MP-R4XW-9QHT" autocomplete="new-password" style="width:100%;padding-right:44px;" />
               <button type="button" onclick="togglePassVis('new-password','pass-eye')"
                 style="position:absolute;right:0;top:0;bottom:0;width:40px;background:none;border:none;cursor:pointer;font-size:16px;color:#666;" id="pass-eye">👁</button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="generateGroupPassword()">Wygeneruj losowe hasło</button>
           </div>
         </div>
         <div class="form-row" style="margin-top:16px;">
@@ -349,10 +350,9 @@ function getStatus(g) {
   return { label:'Aktywna', cls:'badge-active' };
 }
 
+// Pokazuje tylko 2 pierwsze znaki, żeby lista grup nie zdradzała hasła na ekranie.
 function maskPw(pw) {
-  const p = pw.split('-');
-  if (p.length >= 2) { p[p.length-1]='****'; return p.join('-'); }
-  return '****';
+  return String(pw || '').slice(0, 2) + '••••';
 }
 
 function revealPw(idx) {
@@ -370,7 +370,7 @@ function revealPw(idx) {
 function exPills(allowed) {
   if (allowed === null || allowed === undefined) return '<span class="ex-pill ex-pill-all">Wszystkie</span>';
   if (!allowed.length) return '<span style="color:#999;font-size:0.75rem;">Brak</span>';
-  return allowed.map(ex => `<span class="ex-pill">${ex==='test'?'Test':'Ćw. '+ex}</span>`).join('');
+  return allowed.map(ex => `<span class="ex-pill">${ex==='test'?'Test':'Ćw. '+escapeHtml(ex)}</span>`).join('');
 }
 
 function renderGroups(groups) {
@@ -384,11 +384,11 @@ function renderGroups(groups) {
     const st = getStatus(g);
     h += `<div class="group-card">
       <div class="group-info">
-        <div class="group-name">${g.name}</div>
-        <div class="group-dates">${g.startDate} → ${g.endDate}</div>
+        <div class="group-name">${escapeHtml(g.name)}</div>
+        <div class="group-dates">${escapeHtml(g.startDate)} → ${escapeHtml(g.endDate)}</div>
       </div>
       <div class="group-pw-wrap">
-        <span class="code-pill" id="pwd-${i}">${maskPw(g.password)}</span>
+        <span class="code-pill" id="pwd-${i}">${escapeHtml(maskPw(g.password))}</span>
         <button class="btn btn-ghost btn-sm" id="rbtn-${i}" onclick="revealPw(${i})" style="font-size:11px;padding:2px 8px;">Pokaż</button>
       </div>
       <div class="group-ex-wrap">${exPills(g.allowedExercises ?? null)}</div>
@@ -404,6 +404,18 @@ function renderGroups(groups) {
     </div>`;
   });
   c.innerHTML = h;
+}
+
+// Losowe hasło grupy: 12 znaków w trzech grupach, bez mylących 0/O/1/I/L.
+function generateGroupPassword() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const buf = new Uint32Array(12);
+  crypto.getRandomValues(buf);
+  let out = '';
+  buf.forEach((v, i) => { if (i && i % 4 === 0) out += '-'; out += abc[v % abc.length]; });
+  const inp = document.getElementById('new-password');
+  inp.value = out;
+  inp.type = 'text';
 }
 
 // ── Niedokończone recenzje (peer review) ─────────────────────────────────
@@ -485,12 +497,12 @@ async function createGroup() {
     });
     const data=await res.json();
     if (data.success) {
-      msg.innerHTML=`<div class="alert alert-ok">✓ Grupa "${name}" utworzona.</div>`;
+      msg.innerHTML=`<div class="alert alert-ok">✓ Grupa "${escapeHtml(name)}" utworzona.</div>`;
       document.getElementById('new-name').value='';
       document.getElementById('new-password').value='';
       loadGroups();
     } else {
-      msg.innerHTML=`<div class="alert alert-err">${data.error||'Błąd.'}</div>`;
+      msg.innerHTML=`<div class="alert alert-err">${escapeHtml(data.error||'Błąd.')}</div>`;
     }
   } catch(e) { msg.innerHTML='<div class="alert alert-err">Błąd połączenia.</div>'; }
 }
@@ -548,7 +560,7 @@ async function saveExercises() {
     });
     const data=await res.json();
     if (data.success){closeModal();loadGroups();}
-    else msg.innerHTML=`<div class="alert alert-err" style="margin-top:12px;">${data.error||'Błąd.'}</div>`;
+    else msg.innerHTML=`<div class="alert alert-err" style="margin-top:12px;">${escapeHtml(data.error||'Błąd.')}</div>`;
   } catch(e){msg.innerHTML='<div class="alert alert-err" style="margin-top:12px;">Błąd połączenia.</div>';}
 }
 
@@ -616,7 +628,7 @@ async function saveDates() {
     });
     const data = await res.json();
     if (data.success) { closeDateModal(); loadGroups(); }
-    else msg.innerHTML = `<div class="alert alert-err" style="margin-top:12px;">${data.error || 'Błąd zapisu.'}</div>`;
+    else msg.innerHTML = `<div class="alert alert-err" style="margin-top:12px;">${escapeHtml(data.error || 'Błąd zapisu.')}</div>`;
   } catch(e) { msg.innerHTML = '<div class="alert alert-err" style="margin-top:12px;">Błąd połączenia.</div>'; }
 }
 
@@ -697,7 +709,7 @@ async function saveConfig() {
       setTimeout(() => { msg.innerHTML = ''; }, 3000);
       updateConfigTotal();
     } else {
-      msg.innerHTML = `<div class="alert alert-err" style="margin-top:12px;">${data.error || 'Błąd.'}</div>`;
+      msg.innerHTML = `<div class="alert alert-err" style="margin-top:12px;">${escapeHtml(data.error || 'Błąd.')}</div>`;
     }
   } catch(e) { msg.innerHTML = '<div class="alert alert-err" style="margin-top:12px;">Błąd połączenia.</div>'; }
 }
