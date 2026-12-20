@@ -501,77 +501,41 @@ const CARDS = [
   // DARK DATA — 8 kart
   { id:1, emoji:'📦', title:'Logi systemu WMS',
     desc:'Zapisujemy każde zdarzenie magazynowe od 2019 roku. Baza liczy 2 TB. Nikt nie sięgał do tych danych po zakończeniu dnia operacyjnego — zbieramy „na wszelki wypadek".',
-    size:'2 TB', age:'od 2019 r.', risk:'medium',
-    isDA:true, best:'monetize', cost:14400, value:80000, trap:false,
-    cTitle:'Dark Data z dużym potencjałem',
-    cText:'Analiza logów WMS odkrywa wzorce opóźnień i wąskie gardła. Firmy które to robią redukują czas kompletacji o 15–20%. Szacowana oszczędność: ok. 80 000 PLN/rok. Decyzja: monetyzuj.'},
+    size:'2 TB', age:'od 2019 r.', risk:'medium'},
   { id:2, emoji:'📧', title:'Archiwum e-maili pracowników',
     desc:'7 lat korespondencji firmowej na lokalnym serwerze „na wszelki wypadek". Brak polityki retencji i dokumentacji podstawy prawnej przetwarzania danych osobowych.',
-    size:'800 GB', age:'7 lat', risk:'high',
-    isDA:true, best:'delete', cost:5760, value:0, trap:false,
-    cTitle:'Ryzyko RODO — usuń natychmiast',
-    cText:'Przechowywanie e-maili bez podstawy prawnej narusza RODO. Kara UODO do 4% rocznego obrotu. Monetyzacja byłaby dodatkowym naruszeniem. Jedyna słuszna decyzja: usuń + wdroż politykę retencji.'},
+    size:'800 GB', age:'7 lat', risk:'high'},
   { id:3, emoji:'📋', title:'Ankiety NPS klientów (odpowiedzi tekstowe)',
     desc:'3 lata ankiet NPS — 1 200 wypełnionych formularzy. Analizowano wyłącznie średnią ocenę. Pełne odpowiedzi tekstowe nigdy nie były czytane ani analizowane przez nikogo.',
-    size:'45 MB', age:'3 lata', risk:'low',
-    isDA:true, best:'monetize', cost:200, value:35000, trap:false,
-    cTitle:'Ukryta wiedza o klientach',
-    cText:'Średnia NPS ukrywa systemowe problemy. Text mining odpowiedzi identyfikuje je precyzyjnie. Firmy analizujące pełne odpowiedzi poprawiają retencję klientów o 8–12%. Potencjał: wysoki. Decyzja: monetyzuj.'},
+    size:'45 MB', age:'3 lata', risk:'low'},
   { id:4, emoji:'🧾', title:'Skany faktur zakupowych (PDF bez OCR)',
     desc:'12 lat skanów faktur PDF bez OCR. Księgowość ręcznie przepisuje dane do ERP od 2012 roku. Nikt nigdy nie rozważał automatyzacji — „tak zawsze robiliśmy".',
-    size:'240 GB', age:'12 lat', risk:'medium',
-    isDA:true, best:'monetize', cost:1800, value:60000, trap:false,
-    cTitle:'Automatyzacja z ROI poniżej 12 miesięcy',
-    cText:'OCR + automatyczne przetwarzanie faktur eliminuje 3–4 etaty ręcznej pracy. Historyczne dane ujawnią wzorce płatności i ryzyko kontrahentów. Typowy ROI poniżej 12 miesięcy. Decyzja: monetyzuj.'},
+    size:'240 GB', age:'12 lat', risk:'medium'},
   { id:5, emoji:'🏥', title:'Historia zwolnień lekarskich (HR)',
     desc:'6 lat danych o nieobecnościach pracowników, zebranych wyłącznie do naliczania wypłat. Nigdy nie zestawiane z wynikami operacyjnymi. Brak formalnej polityki retencji.',
-    size:'500 MB', age:'6 lat', risk:'high',
-    isDA:true, best:'archive', cost:400, value:0, trap:false,
-    cTitle:'Dane wrażliwe — archiwizuj, nie monetyzuj',
-    cText:'Dane o zdrowiu = dane szczególnej kategorii (art. 9 RODO). Monetyzacja bez DPIA i anonimizacji jest nielegalna. Bezpieczna decyzja teraz: archiwizuj zgodnie z RODO.'},
+    size:'500 MB', age:'6 lat', risk:'high'},
   { id:6, emoji:'📊', title:'Raporty miesięczne w plikach Excel',
     desc:'230 plików Excel z lat 2015–2023. Różne formaty, różni autorzy, niespójne nazewnictwo kolumn. Nikt nie wie co jest w połowie z nich. Leżą na wspólnym dysku sieciowym.',
-    size:'8 GB', age:'8 lat', risk:'low',
-    isDA:true, best:'archive', cost:600, value:0, trap:false,
-    cTitle:'Archiwizuj — nie monetyzuj bez porządku',
-    cText:'Klasyczny „data swamp". Bezpośrednia monetyzacja chaosu Excel nie ma sensu — koszt standaryzacji przekroczyłby wartość. Decyzja: archiwizuj tanio, inwentaryzacja w osobnym projekcie.'},
+    size:'8 GB', age:'8 lat', risk:'low'},
   { id:7, emoji:'⚠️', title:'Logi diagnostyczne systemu ERP',
     desc:'ERP generuje 50 000 wpisów dziennie. IT reaguje wyłącznie na błędy krytyczne. Pozostałe 95% logów nigdy nie analizowane. Część wpisów zawiera fragmenty danych transakcji klientów.',
-    size:'1,2 TB', age:'od 2020 r.', risk:'medium',
-    isDA:true, best:'investigate', cost:8640, value:45000, trap:false,
-    cTitle:'Zbadaj — zanim zdecydujesz o monetyzacji',
-    cText:'Potencjał: predykcja awarii IT z 48h wyprzedzeniem. Ale część logów zawiera dane osobowe klientów — przed monetyzacją wymagany audyt prawny. Decyzja „monetyzuj" bez zbadania zawartości to błąd. Najpierw: zbadaj.'},
+    size:'1,2 TB', age:'od 2020 r.', risk:'medium'},
   { id:8, emoji:'📁', title:'Historia przegranych przetargów',
     desc:'180 odrzuconych ofert handlowych z lat 2018–2024. Ceny, specyfikacje, powody odrzucenia — w PDF i e-mailach. Nikt do nich nie wraca: „to już przeszłość, po co się tym zajmować".',
-    size:'3 GB', age:'6 lat', risk:'low',
-    isDA:true, best:'monetize', cost:200, value:150000, trap:false,
-    cTitle:'💎 Nieodkryte złoto strategiczne',
-    cText:'Analiza wzorców przegranych ofert ujawnia systematyczne błędy wyceny i pozycjonowania. Win-rate improvement o 20–30% to typowy wynik. Przy obecnym pipeline Nordii: ok. 150 000 PLN/rok.'},
+    size:'3 GB', age:'6 lat', risk:'low'},
   // AKTYWNE DANE — 4 karty
   { id:9, emoji:'📹', title:'Nagrania z kamer monitoringu (CCTV)',
     desc:'48 kamer pokrywa magazyn i plac załadunkowy 24/7. Ochrona przegląda live feed codziennie. Dział bezpieczeństwa sięga do nagrań przy każdym incydencie — średnio 3–4 razy miesięcznie.',
-    size:'rolling 30 dni', age:'bieżące', risk:'low',
-    isDA:false, best:'', cost:0, value:0, trap:false,
-    cTitle:'To dane aktywne — nie dark data',
-    cText:'Nagrania mają regularne, udokumentowane zastosowanie: bezpieczeństwo, compliance ubezpieczeniowy, codzienne przeglądy. Klasyfikacja jako dark data byłaby błędem. Obecna polityka 30 dni retencji odpowiada minimum prawnemu.'},
+    size:'rolling 30 dni', age:'bieżące', risk:'low'},
   { id:10, emoji:'🚛', title:'System śledzenia GPS floty pojazdów',
     desc:'45 ciężarówek wysyła lokalizację co 30 sekund. Dyspozytornia widzi pojazdy na mapie w czasie rzeczywistym i używa tego do planowania dostaw oraz reagowania na opóźnienia każdego dnia roboczego.',
-    size:'dane bieżące (30 dni)', age:'rolling', risk:'low',
-    isDA:false, best:'', cost:0, value:0, trap:false,
-    cTitle:'Dane aktywne — ale z ukrytym problemem',
-    cText:'Real-time GPS to aktywne dane — dyspozytornia używa ich codziennie. Uwaga: historia kasowana po 30 dniach to osobny problem — historyczne GPS ma ogromny potencjał ML. Rekomendacja: zatrzymaj historię.'},
+    size:'dane bieżące (30 dni)', age:'rolling', risk:'low'},
   { id:11, emoji:'💳', title:'Faktury sprzedażowe w systemie ERP',
     desc:'Każda faktura Nordii trafia do ERP i jest używana: rozliczenia z klientami, rozliczenia VAT, raporty finansowe dla zarządu i audytorów. Księgowość pracuje na tych danych każdego dnia.',
-    size:'~40 000 dok./rok', age:'bieżące', risk:'low',
-    isDA:false, best:'', cost:0, value:0, trap:false,
-    cTitle:'Dane aktywne — fundament operacyjny',
-    cText:'Faktury sprzedażowe to klasyczne dane aktywne: wielokrotnie używane w procesach finansowych, raportowaniu i compliance podatkowym. Brak dark data.'},
+    size:'~40 000 dok./rok', age:'bieżące', risk:'low'},
   { id:12, emoji:'🌡️', title:'Dane z czujników temperatury chłodni',
     desc:'Chłodnie wysyłają pomiar temperatury co minutę. Sprawdzane tylko przy alarmach przekroczenia normy. 4 lata historii nigdy nie analizowanej. Magazynier: „mogę to skasować, zajmuje miejsce".',
-    size:'180 GB', age:'4 lata', risk:'high',
-    isDA:true, best:'monetize', cost:1200, value:200000, trap:true,
-    cTitle:'⚠️ PUŁAPKA — Błąd krytyczny!',
-    cText:'Historia temperatur to DOWÓD ZGODNOŚCI dla klientów farmaceutycznych i spożywczych (cold chain compliance). Usunięcie = utrata certyfikacji + kontrakt 200k PLN/rok. Potencjał: predykcja awarii chłodni zanim nastąpią. Decyzja: monetyzuj, nigdy nie usuwaj.'}
+    size:'180 GB', age:'4 lata', risk:'high'}
 ]
 
 
@@ -607,10 +571,34 @@ function showStage(id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function startProfile() {
+// Klucz oceny kart jest na serwerze: każda decyzja idzie do Workera, który zwraca punkty i konsekwencję.
+function sessionCode() {
+  try { const s = JSON.parse(sessionStorage.getItem('mba_session')); return (s && s.password) || ''; } catch(e) { return ''; }
+}
+async function attemptCall(route, payload) {
+  const res = await fetch(WORKER + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ code: sessionCode(), attempt_id: st.attemptId }, payload))
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), { status: res.status });
+  return data;
+}
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function startProfile() {
   const nick = document.getElementById('nick-input').value.trim();
   if (!nick) { alert('Wpisz pseudonim, żeby kontynuować.'); return; }
   st.nick = nick;
+  try {
+    st.attemptId = null;
+    st.attemptId = (await attemptCall('/attempt/start', { exercise: 'ciemne-dane', nickname: nick })).attempt_id;
+  } catch (e) {
+    alert('Nie udało się rozpocząć ćwiczenia (' + e.message + '). Sprawdź połączenie i spróbuj ponownie.');
+    return;
+  }
   showStage('stage-profile');
 }
 
@@ -695,26 +683,27 @@ function checkReady() {
   document.getElementById('confirm-btn').disabled = !ready;
 }
 
-function confirmDecision() {
-  const card = CARDS[st.cur];
-  let pts = 0;
-  const clsOk = (card.isDA && st.cls === 'dark') || (!card.isDA && st.cls === 'active');
-  const actOk = !card.isDA ? true : (st.act === card.best);
-  if (clsOk) pts += 5;
-  else if (st.cls === 'unknown') pts += 1;
-  if (!card.isDA) { /* active data: no action pts */ }
-  else if (actOk) pts += 5;
-  else if ((st.act === 'investigate' && card.best === 'monetize') || (st.act === 'monetize' && card.best === 'investigate') || (st.act === 'investigate' && card.best === 'archive') || (st.act === 'archive' && card.best === 'investigate')) pts += 2;
-
-  let isTrap = false;
-  if (card.trap && st.act === 'delete') { pts -= 10; st.trapsHit++; isTrap = true; }
-
-  if (st.cls === 'dark') {
-    st.totalCost += card.cost;
-    if (st.act === 'monetize') st.totalPotential += card.value;
+async function confirmDecision() {
+  const btn = document.getElementById('confirm-btn');
+  btn.disabled = true; btn.textContent = 'Sprawdzam...';
+  let d;
+  try {
+    d = await attemptCall('/attempt/answer', { card: st.cur, cls: st.cls, act: st.act || 'none' });
+  } catch (e) {
+    document.getElementById('consequence-area').innerHTML = '<div class="alert alert-error">Nie udało się zapisać decyzji (' + escapeHtml(e.message) + '). Spróbuj ponownie.</div>';
+    btn.disabled = false; btn.textContent = 'Zatwierdź ocenę →';
+    return;
   }
-
-  st.decisions.push({ cardId: card.id, cls: st.cls, act: st.act, pts, clsOk, actOk, isTrap });
+  btn.textContent = 'Zatwierdź ocenę →';
+  // Decyzja jest ostateczna: po odświeżeniu strony serwer zwraca tę samą, wcześniej zapisaną.
+  const card = Object.assign({}, CARDS[st.cur], { cost: d.cost, value: d.value, cTitle: d.cTitle, cText: d.cText });
+  const clsOk = d.clsOk, actOk = d.actOk, isTrap = d.isTrap;
+  if (isTrap) st.trapsHit++;
+  if (d.cls === 'dark') {
+    st.totalCost += d.cost;
+    if (d.act === 'monetize') st.totalPotential += d.value;
+  }
+  st.decisions.push(d);
 
   document.getElementById('ticker-cost').textContent = fmt(st.totalCost) + ' PLN/rok';
   document.getElementById('ticker-potential').textContent = fmt(st.totalPotential) + ' PLN/rok';
@@ -751,17 +740,15 @@ function confirmDecision() {
 function nextCard() { st.cur++; renderCard(st.cur); window.scrollTo({top:0,behavior:'smooth'}); }
 
 function showResults() {
+  // Podgląd z punktów zwróconych przez serwer; wynik w zapisie liczy Worker tak samo.
   const rawTotal = st.decisions.reduce((s,d) => s+d.pts, 0);
-  const maxPts = CARDS.reduce((s, c) => s + (c.isDA ? 10 : 5), 0);
+  const maxPts = st.decisions.reduce((s, d) => s + d.max, 0);
   const score = Math.max(0, Math.min(100, Math.round((rawTotal / maxPts) * 100)));
   const level = LEVELS.find(l => score <= l.max) || LEVELS[LEVELS.length-1];
-  const darkCards = CARDS.filter(c => c.isDA);
+  const darkCards = st.decisions.filter(d => d.max === 10);
   const darkFound = st.decisions.filter(d => d.cls === 'dark').length;
-  const clsCorrect = st.decisions.filter((d,i) => {
-    const card = CARDS[i];
-    return (card.isDA && d.cls === 'dark') || (!card.isDA && d.cls === 'active');
-  }).length;
-  const totalTraps = CARDS.filter(c => c.trap).length;
+  const clsCorrect = st.decisions.filter(d => d.clsOk).length;
+  const totalTraps = st.decisions.filter(d => d.trap).length;
   const trapsOk = totalTraps - st.trapsHit;
 
   st.finalScore = score;
@@ -778,7 +765,7 @@ function showResults() {
   document.getElementById('m-potential').textContent = fmt(st.totalPotential) + ' PLN';
   document.getElementById('m-traps').textContent = `${trapsOk === totalTraps ? '✅' : '❌'} ${trapsOk}/${totalTraps}`;
 
-  const costCards = CARDS.filter(c => c.cost > 0);
+  const costCards = CARDS.map((c, i) => Object.assign({}, c, { cost: st.decisions[i].cost })).filter(c => c.cost > 0);
   const maxCost = Math.max(...costCards.map(c => c.cost));
   document.getElementById('cost-bars').innerHTML = costCards.map(c => {
     const found = st.decisions.find(d => d.cardId === c.id && d.cls === 'dark');
@@ -804,58 +791,18 @@ async function submitResults() {
   const btn = document.getElementById('submit-btn');
   btn.disabled = true; btn.textContent = 'Wysyłam...';
   const comment = document.getElementById('comment-input').value.trim();
-  const date = new Date().toLocaleDateString('pl-PL');
-
-  const rows = st.decisions.map((d,i) => {
-    const c = CARDS[i];
-    return `| ${c.emoji} ${c.title} | ${d.cls} | ${d.act} | ${d.clsOk?'✓':'✗'} | ${d.actOk?'✓':'✗'} | ${d.isTrap?'⚠️ PUŁAPKA':'—'} |`;
-  }).join('\n');
-
-  const body = `## 🔦 Audyt Ciemnych Danych — Nordia S.A.
-
-**Pseudonim:** ${st.nick}
-**Wynik:** ${st.finalScore}/100 (${st.finalLevel})
-**Data:** ${date}
-
-### Profil Studenta
-- Branża: ${st.profile.industry}
-- Wielkość firmy: ${st.profile.size}
-- DPO: ${st.profile.dpo}
-
-### Wyniki Finansowe
-- Zidentyfikowane koszty dark data: ${fmt(st.totalCost)} PLN/rok
-- Potencjał do aktywacji: ${fmt(st.totalPotential)} PLN/rok
-- Pułapki uniknięte: ${CARDS.filter(c=>c.trap).length - st.trapsHit}/${CARDS.filter(c=>c.trap).length}
-
-### Decyzje Audytowe
-| Zbiór danych | Klasyfikacja | Akcja | Klas. OK | Akcja OK | Uwaga |
-|---|---|---|---|---|---|
-${rows}
-${comment ? `\n### Komentarz\n${comment}` : ''}`;
-
-  const _session = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
-
   try {
-    const res = await fetch(WORKER + '/private-issue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: _session && _session.password,
-        action: 'github',
-        title: `🔦 Ciemne Dane — ${st.nick}${getGroupName() ? ' — ' + getGroupName() : ''} — ${st.finalScore}pkt — ${date}`,
-        body: body + (getGroupName() ? '\n\n---\n**Grupa:** ' + getGroupName() : ''),
-        labels: ['ciemne-dane']
-      })
-    });
-    if (res.ok) {
-      const _cdD = await res.json();
-      const _cdN = _cdD.number ? ` · Potwierdzenie: <strong>#${_cdD.number}</strong>` : '';
-      document.getElementById('submit-feedback').innerHTML = `<div class="alert alert-success">✓ Wyniki zapisane${_cdN}. Dziękujemy za udział w ćwiczeniu!</div>`;
-      btn.style.display = 'none';
-      document.getElementById('back-home').style.display = 'block';
-    } else { throw new Error(); }
-  } catch {
-    document.getElementById('submit-feedback').innerHTML = '<div class="alert alert-error">Błąd połączenia. Spróbuj ponownie.</div>';
+    const r = await attemptCall('/attempt/submit', { profile: st.profile, comment });
+    if (typeof r.score === 'number' && r.score !== st.finalScore) {
+      document.getElementById('res-score').textContent = r.score;
+      document.getElementById('res-level').textContent = r.level;
+    }
+    const _cdN = r.number ? ` · Potwierdzenie: <strong>#${Number(r.number)}</strong>` : '';
+    document.getElementById('submit-feedback').innerHTML = `<div class="alert alert-success">✓ Wyniki zapisane${_cdN}. Dziękujemy za udział w ćwiczeniu!</div>`;
+    btn.style.display = 'none';
+    document.getElementById('back-home').style.display = 'block';
+  } catch (e) {
+    document.getElementById('submit-feedback').innerHTML = '<div class="alert alert-error">Nie udało się zapisać wyników (' + escapeHtml(e.message) + '). Spróbuj ponownie.</div>';
     btn.disabled = false; btn.textContent = 'Wyślij wyniki →';
   }
 }

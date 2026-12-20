@@ -652,37 +652,20 @@ async function submitTest() {
     text: document.getElementById('ans-' + q.id).value.trim()
   }));
 
-  const body = `## Test Wiedzy — Odpowiedzi
-
-**Student:** ${fname} ${lname}
-**Grupa:** ${group || '—'}
-**Data:** ${now}
-
----
-
-${answers.map((a, i) => `### Pytanie ${i+1}: ${a.topic}
-
-${a.text}
-`).join('\n')}
-`;
-
-  try {
-    const _twRes = await fetch(WORKER + '/private-issue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: _mbaGroupPassword,
-        title: `📝 Test Wiedzy — ${fname} ${lname}${getGroupName() ? ' — ' + getGroupName() : ''} — ${now}`,
-        body: body + (getGroupName() ? '\n\n---\n**Grupa:** ' + getGroupName() : ''),
-        labels: ['test-wiedzy'],
-      })
+  // Treść wpisu buduje Worker; próba ma jeden zapis, więc ponowienie nie tworzy duplikatu.
+  const call = async (route, payload) => {
+    const r = await fetch(WORKER + route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ code: _mbaGroupPassword, attempt_id: window._twAttempt || null }, payload))
     });
-    let _twData = null;
-    try { _twData = await _twRes.json(); } catch(e2) {}
-    // Potwierdzenie tylko wtedy, gdy wynik naprawdę trafił do prowadzącego.
-    if (!_twRes.ok || !_twData || !_twData.number) {
-      throw Object.assign(new Error('Zapis nieudany'), { status: _twRes.status });
-    }
+    let d = null; try { d = await r.json(); } catch(e2) {}
+    if (!r.ok || !d) throw Object.assign(new Error((d && d.error) || 'Zapis nieudany'), { status: r.status });
+    return d;
+  };
+  try {
+    if (!window._twAttempt) window._twAttempt = (await call('/attempt/start', { exercise: 'test-wiedzy', nickname: fname + ' ' + lname })).attempt_id;
+    const _twData = await call('/attempt/submit', { fname, lname, answers: answers.map(a => a.text) });
+    if (!_twData.number) throw Object.assign(new Error('Zapis nieudany'), { status: 502 });
     showConfirmation(fname, lname, answers, _twData.number);
   } catch(e) {
     console.error('Błąd zapisu:', e);

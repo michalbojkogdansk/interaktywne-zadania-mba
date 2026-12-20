@@ -822,11 +822,30 @@
     let timerInterval;
     let timeLeft = 15 * 60; // 15 minutes
 
-    function startQuiz() {
+    // Wynik liczy Worker: strona zakłada próbę, wysyła odpowiedzi i pokazuje zwrócony wynik.
+    let ATTEMPT_ID = null;
+    async function attemptCall(route, payload) {
+        const s = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
+        const res = await fetch(WORKER_URL + route, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ code: s && s.password, attempt_id: ATTEMPT_ID }, payload))
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), { status: res.status });
+        return data;
+    }
+
+    async function startQuiz() {
         nickname = document.getElementById('nickname').value.trim();
         if (!nickname) {
             document.getElementById('nickname').style.borderColor = 'var(--danger)';
             document.getElementById('nickname').placeholder = 'Wpisz pseudonim, żeby kontynuować...';
+            return;
+        }
+        try {
+            ATTEMPT_ID = (await attemptCall('/attempt/start', { exercise: 'myslenie-krytyczne', nickname })).attempt_id;
+        } catch (e) {
+            alert('Nie udało się rozpocząć testu (' + e.message + '). Sprawdź połączenie i spróbuj ponownie.');
             return;
         }
         document.getElementById('nicknameSection').classList.add('hidden');
@@ -933,54 +952,6 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function calculateResults() {
-        let correct = 0;
-        let totalConfidence = 0;
-        let correctConfidence = 0;
-        let incorrectConfidence = 0;
-        let correctCount = 0;
-        let incorrectCount = 0;
-
-        const details = questions.map(q => {
-            const a = answers[q.id];
-            const userChoice = a ? a.choice : -1;
-            const isCorrect = userChoice === q.correct;
-            const confidence = a ? a.confidence : 1;
-
-            if (isCorrect) {
-                correct++;
-                correctConfidence += confidence;
-                correctCount++;
-            } else {
-                incorrectConfidence += confidence;
-                incorrectCount++;
-            }
-            totalConfidence += confidence;
-
-            return {
-                id: q.id,
-                difficulty: q.difficultyLabel,
-                question: q.text.substring(0, 80) + '...',
-                userAnswer: userChoice >= 0 ? ['A', 'B', 'C', 'D'][userChoice] : 'brak',
-                correctAnswer: ['A', 'B', 'C', 'D'][q.correct],
-                isCorrect,
-                confidence,
-                explanation: q.explanation
-            };
-        });
-
-        return {
-            score: correct,
-            total: questions.length,
-            percentage: Math.round((correct / questions.length) * 100),
-            avgConfidence: (totalConfidence / questions.length).toFixed(1),
-            avgConfidenceCorrect: correctCount > 0 ? (correctConfidence / correctCount).toFixed(1) : 'N/A',
-            avgConfidenceIncorrect: incorrectCount > 0 ? (incorrectConfidence / incorrectCount).toFixed(1) : 'N/A',
-            timeUsed: 15 * 60 - timeLeft,
-            details
-        };
-    }
-
     function getScoreMessage(pct) {
         if (pct >= 90) return { emoji: '🏆', title: 'Wybitnie!', desc: 'Masz niezwykłe zdolności analityczne. Rozpoznajesz pułapki logiczne jak mistrz.' };
         if (pct >= 70) return { emoji: '🌟', title: 'Bardzo dobrze!', desc: 'Solidne myślenie krytyczne. Kilka pułapek Ci uciekło, ale to normalne.' };
@@ -991,31 +962,16 @@
 
     // Klucz odpowiedzi nie jest już w kodzie strony: Worker oddaje go dopiero
     // przy wysyłaniu, z hasłem grupy. Uzupełnia pola correct i explanation.
-    async function loadAnswerKey() {
-        const _session = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
-        const plain = {};
-        questions.forEach(q => { plain[q.id] = answers[q.id] && Number.isInteger(answers[q.id].choice) ? answers[q.id].choice : null; });
-        const res = await fetch(WORKER_URL + '/quiz-key', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: _session && _session.password, quiz: 'myslenie-krytyczne', answers: plain })
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data || !data.key) throw new Error((data && data.error) || ('HTTP ' + res.status));
-        questions.forEach(q => {
-            const k = data.key[q.id];
-            if (!k) throw new Error('Brak klucza dla pytania ' + q.id);
-            q.correct = k.correct;
-            q.explanation = k.explanation;
-        });
-    }
 
     async function submitQuiz() {
         clearInterval(timerInterval);
         const submitBtn = document.getElementById('submitBtn');
         submitBtn.disabled = true;
+        let results;
         try {
-            await loadAnswerKey();
+            const plain = {};
+            questions.forEach(q => { const a = answers[q.id]; if (a) plain[q.id] = { choice: Number.isInteger(a.choice) ? a.choice : null, confidence: a.confidence }; });
+            results = await attemptCall('/attempt/submit', { answers: plain });
         } catch (e) {
             console.error('Nie udało się pobrać klucza odpowiedzi:', e);
             let box = document.getElementById('keyError');
@@ -1025,12 +981,11 @@
                 box.className = 'status-msg error';
                 submitBtn.parentNode.insertBefore(box, submitBtn.nextSibling);
             }
-            box.textContent = 'Nie udało się sprawdzić odpowiedzi (' + e.message + '). Twoje odpowiedzi są zachowane. Sprawdź połączenie i kliknij przycisk jeszcze raz.';
+            box.textContent = 'Nie udało się sprawdzić i zapisać odpowiedzi (' + e.message + '). Twoje odpowiedzi są zachowane. Sprawdź połączenie i kliknij przycisk jeszcze raz.';
             submitBtn.classList.remove('hidden');
             submitBtn.disabled = false;
             return;
         }
-        const results = calculateResults();
         const msg = getScoreMessage(results.percentage);
 
         // Show results
@@ -1089,54 +1044,10 @@
         html += `<div id="submitStatus" class="status-msg sending">📤 Wysyłam wyniki...</div>`;
         document.getElementById('resultsContent').innerHTML = html;
 
-        // Send to GitHub via Worker
-        try {
-            const issueBody = [
-                `## 🧠 Test Myślenia Krytycznego — ${nickname}`,
-                ``,
-                `**Wynik:** ${results.score}/${results.total} (${results.percentage}%)`,
-                `**Czas:** ${timeMin}:${timeSec.toString().padStart(2,'0')}`,
-                `**Śr. pewność:** ${results.avgConfidence}/5`,
-                `**Pewność (poprawne):** ${results.avgConfidenceCorrect}/5`,
-                `**Pewność (błędne):** ${results.avgConfidenceIncorrect}/5`,
-                ``,
-                `### Odpowiedzi`,
-                `| # | Trudność | Odpowiedź | Poprawna | ✓/✗ | Pewność |`,
-                `|---|---|---|---|---|---|`,
-                ...results.details.map(d =>
-                    `| Q${d.id} | ${d.difficulty} | ${d.userAnswer} | ${d.correctAnswer} | ${d.isCorrect ? '✅' : '❌'} | ${d.confidence}/5 |`
-                ),
-                ``,
-                `---`,
-                `*Wysłano: ${new Date().toLocaleString('pl-PL')}*`
-            ].join('\n');
-
-            const _session = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
-
-            const response = await fetch(WORKER_URL + '/private-issue', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    code: _session && _session.password,
-                    title: `🧠 Myślenie Krytyczne — ${nickname}${getGroupName() ? ' — ' + getGroupName() : ''} — ${results.percentage}% — ${new Date().toLocaleDateString('pl-PL')}`,
-                    body: issueBody + (getGroupName() ? '\n\n---\n**Grupa:** ' + getGroupName() : ''),
-                    labels: ['myslenie-krytyczne']
-                })
-            });
-
-            if (response.ok) {
-                const _mkD = await response.json();
-                const _mkN = _mkD.number ? ` (Potwierdzenie: #${_mkD.number})` : '';
-                document.getElementById('submitStatus').className = 'status-msg success';
-                document.getElementById('submitStatus').innerHTML = '✅ Wyniki zapisane' + _mkN + '! Dziękuję za wypełnienie testu.<br><br><a href="index.html" style="display:inline-block;margin-top:8px;padding:12px 28px;background:var(--accent);color:#fff;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">🏠 Wróć do strony głównej</a>';
-            } else {
-                throw new Error('HTTP ' + response.status);
-            }
-        } catch (err) {
-            document.getElementById('submitStatus').className = 'status-msg error';
-            document.getElementById('submitStatus').textContent = '⚠️ Nie udało się wysłać wyników. Twój wynik: ' + results.percentage + '%';
-            console.error(err);
-        }
+        // Wynik zapisał już Worker przy /attempt/submit.
+        const _mkN = results.number ? ` (Potwierdzenie: #${results.number})` : '';
+        document.getElementById('submitStatus').className = 'status-msg success';
+        document.getElementById('submitStatus').innerHTML = '✅ Wyniki zapisane' + _mkN + '! Dziękuję za wypełnienie testu.<br><br><a href="index.html" style="display:inline-block;margin-top:8px;padding:12px 28px;background:var(--accent);color:#fff;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px;">🏠 Wróć do strony głównej</a>';
 
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }

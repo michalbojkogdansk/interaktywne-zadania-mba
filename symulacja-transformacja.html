@@ -417,6 +417,7 @@
       color: var(--danger);
       margin-top: 10px;
     }
+    .error-box:empty { display: none; }
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(8px); }
       to   { opacity: 1; transform: translateY(0); }
@@ -936,6 +937,19 @@
   <!-- SCREEN 0: INTRO -->
   <!-- ═══════════════════════════════════════════════════ -->
   <div id="screen-intro" class="card">
+    <div id="symResumeBanner" style="display:none; background:#f0fdfa; border:1.5px solid #4A8F8A; border-radius:10px; padding:14px 16px; margin-bottom:18px; font-size:0.9rem;">
+      Masz zapisany wynik z poprzedniego podejścia (<span id="symResumeWhen"></span>).
+      <button class="btn btn-primary" type="button" onclick="resumeSavedResult()" style="margin-top:8px;">Zobacz swój wynik →</button>
+    </div>
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 16px; margin-bottom:18px; font-size:0.85rem;">
+      Masz kod wyniku z innego urządzenia? Wpisz go, żeby zobaczyć swój wynik.
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <input id="symResultCode" type="text" maxlength="9" placeholder="np. K7MP-R4XW" autocomplete="off"
+          style="padding:8px 12px; border:1.5px solid #e2e8f0; border-radius:8px; font-family:inherit; text-transform:uppercase; max-width:170px;">
+        <button class="btn btn-secondary" type="button" onclick="lookupResultCode()">Pokaż wynik</button>
+      </div>
+      <div id="symResultCodeErr" style="color:#dc2626; margin-top:6px; min-height:16px;"></div>
+    </div>
     <div class="company-logo">
       <div class="icon">PP</div>
       <div>
@@ -1012,9 +1026,9 @@
   <div id="screen-loading" class="card hidden">
     <div class="ai-loading">
       <div class="spinner"></div>
-      <h3>AI analizuje Twoją strategię…</h3>
-      <p>Model symuluje wyniki Twoich decyzji i przygotowuje rekomendacje.<br>To może potrwać 10–20 sekund.</p>
-      <p id="aiRetryMsg" style="display:none; color:#d97706; font-size:0.9rem;"></p>
+      <h3>Zapisuję Twoje decyzje…</h3>
+      <p>Za chwilę zobaczysz wynik punktowy. Analiza AI dopisze się, gdy serwer AI będzie wolny.</p>
+      <div id="aiRetryMsg" style="display:none; color:#dc2626; font-size:0.9rem;"></div>
     </div>
   </div>
 
@@ -1244,7 +1258,7 @@ document.getElementById('nicknameInput').addEventListener('keydown', function(e)
   if (e.key === 'Enter' && this.value.trim().length >= 2) startGame();
 });
 
-function startGame() {
+async function startGame() {
   const nick = document.getElementById('nicknameInput').value.trim();
   if (!nick) return;
   
@@ -1258,10 +1272,19 @@ function startGame() {
       state.startTime = Date.now();
       state.answers = {};
       state.currentDecision = 0;
+      state.attemptId = null;
     }
   } else {
     state.nickname = nick;
     state.startTime = Date.now();
+  }
+  if (!state.attemptId) {
+    try {
+      state.attemptId = (await attemptCall('/attempt/start', { exercise: 'symulacja-transformacja', nickname: nick })).attempt_id;
+    } catch (e) {
+      alert('Nie udało się rozpocząć ćwiczenia (' + e.message + '). Sprawdź połączenie i spróbuj ponownie.');
+      return;
+    }
   }
   
   saveState();
@@ -1553,95 +1576,8 @@ function showSummary() {
 // ═══════════════════════════════════════════════════
 // DETERMINISTIC SCORING (weights-based, no AI)
 // ═══════════════════════════════════════════════════
-const SCORE_WEIGHTS = {
-  D1: { 0: 2, 1: 10, 2: 15, 3: 6 },   // A=external audit(bad), B=workshops, C=rapid(best), D=integrated
-  D2: { 0: 2, 1: 6, 2: 20, 3: 14 },   // A=DWH 120k(bad), B=cloud stack(no competencies), C=targeted(best), D=iPaaS
-  D4: { 0: 2, 1: 20, 2: 11, 3: 6 },   // A=AI-first(bad), B=one pilot(best), C=AI-ready, D=Copilot
-  D5_errors: { 0: 15, 1: 11, 2: 6, 3: 2 }, // position of "errors" in ranking
-  D6: { champions: 5, communication: 4, 'training-role': 4, metrics: 3, feedback: 3, incentives: 1 }
-};
-
-function calcDeterministicScore(answers) {
-  const breakdown = [];
-  let total = 0;
-
-  // D1: Diagnoza (max 15)
-  const d1 = answers[0];
-  const d1score = (d1 !== undefined) ? (SCORE_WEIGHTS.D1[d1] || 0) : 0;
-  const d1labels = ['Zewnętrzny audyt 80k', 'Warsztaty wewnętrzne', 'Rapid Assessment', 'Podejście zintegrowane'];
-  const d1comments = ['❌ 16% budżetu + 6 tyg. bez wartości operacyjnej', '✅ Koszt-efektywne, buduje zaangażowanie', '✅ Najszybsze i najtańsze, bezpośredni kontakt', '⚠️ Sensowne, ale 45k to dużo na etap diagnozy'];
-  breakdown.push({ label: '🔍 Diagnoza', score: d1score, max: 15, choice: d1labels[d1] || ':', comment: d1comments[d1] || '' });
-  total += d1score;
-
-  // D2: Strategia danych (max 20)
-  const d2 = answers[1];
-  const d2score = (d2 !== undefined) ? (SCORE_WEIGHTS.D2[d2] || 0) : 0;
-  const d2labels = ['DWH + Power BI 120k', 'Modern Data Stack (chmura)', '3 kluczowe raporty 30k', 'iPaaS middleware 40k'];
-  const d2comments = ['❌ 24% budżetu + 4 miesiące = 0 wartości przez 2/3 projektu', '⚠️ Wymaga Data Engineera, którego firma nie ma', '✅ Szybkie efekty, niski koszt, widoczna wartość', '✅ Dobry kompromis: szybkość + integracja'];
-  breakdown.push({ label: '📊 Strategia danych', score: d2score, max: 20, choice: d2labels[d2] || ':', comment: d2comments[d2] || '' });
-  total += d2score;
-
-  // D3: Budżet na ludzi (max 15)
-  const d3 = answers[2] || {};
-  const hire = d3.hire || 0;
-  const train = d3.train || 0;
-  const outsource = d3.outsource || 0;
-  let d3score = 8;
-  if (train === 0) d3score -= 6;
-  else if (train < 20) d3score -= 3;
-  if (hire === 0 && outsource < 30) d3score -= 4;
-  if (outsource >= 140) d3score -= 4;
-  if (hire > 20 && train > 20 && outsource > 20) d3score = Math.max(d3score + 5, 12);
-  d3score = Math.max(0, Math.min(15, d3score));
-  let d3comment = '';
-  if (train === 0) d3comment = '❌ 0 PLN na szkolenia = permanentna zależność od zewnętrznych';
-  else if (outsource >= 140) d3comment = '⚠️ Wszystko na outsourcing = firma nie buduje żadnych kompetencji wewnętrznych';
-  else if (hire > 20 && train > 20 && outsource > 20) d3comment = '✅ Zbalansowane inwestycje w ludzi, szkolenia i wykonanie';
-  else d3comment = '⚠️ Niezbalansowany podział: jeden wymiar dominuje';
-  breakdown.push({ label: '👥 Budżet na kompetencje', score: d3score, max: 15, choice: `Etaty: ${hire}k / Szkolenia: ${train}k / Outsourcing: ${outsource}k`, comment: d3comment });
-  total += d3score;
-
-  // D4: Strategia AI (max 20)
-  const d4 = answers[3];
-  const d4score = (d4 !== undefined) ? (SCORE_WEIGHTS.D4[d4] || 0) : 0;
-  const d4labels = ['AI-first (szerokie wdrożenie)', 'Jeden pilot AI', 'AI-ready (najpierw dane)', 'Microsoft Copilot'];
-  const d4comments = ['❌ AI na brudnych danych = 60% ryzyko porażki, utrata zaufania zarządu', '✅ PoC w 8 tyg.: uczysz się na małym, nie na dużym błędzie', '⚠️ Rozsądne, ale zarząd będzie niezadowolony przez 6 miesięcy', '⚠️ Produktywność biurowa ≠ transformacja cyfrowa zakładu produkcyjnego'];
-  breakdown.push({ label: '🤖 Strategia AI', score: d4score, max: 20, choice: d4labels[d4] || ':', comment: d4comments[d4] || '' });
-  total += d4score;
-
-  // D5: Quick wins ranking (max 15): position of "errors"
-  const d5 = answers[4] || [];
-  const errIdx = d5.indexOf('errors');
-  let d5score = errIdx >= 0 ? SCORE_WEIGHTS.D5_errors[errIdx] : 0;
-  if (d5[0] === 'onboarding') d5score = Math.max(0, d5score - 3);
-  const d5RankLabels = { dashboard: 'Dashboard zarządczy', automation: 'Automatyzacja raportowania', errors: 'Redukcja błędów zamówień', onboarding: 'Onboarding cyfrowy' };
-  let d5comment = '';
-  if (errIdx === 0) d5comment = '✅ Priorytet na oszczędność 200k PLN/rok: świetna decyzja';
-  else if (errIdx === 1) d5comment = '✅ Błędy zamówień w top 2: dobra priorytetyzacja wartości';
-  else if (errIdx === 2) d5comment = '⚠️ Błędy zamówień (200k/rok) zepchnięte na 3. miejsce';
-  else d5comment = '❌ Największa konkretna oszczędność pominięta: onboarding nie przynosi porównywalnego ROI';
-  breakdown.push({ label: '⚡ Quick wins', score: d5score, max: 15, choice: d5.map((id,i) => `${i+1}. ${d5RankLabels[id]||id}`).join(' → '), comment: d5comment });
-  total += d5score;
-
-  // D6: Change management (max 15)
-  const d6 = answers[5] || [];
-  let d6score = d6.reduce((sum, id) => sum + (SCORE_WEIGHTS.D6[id] || 0), 0);
-  if (d6.includes('incentives') && !d6.includes('training-role')) d6score -= 2;
-  d6score = Math.max(0, Math.min(15, d6score));
-  let d6comment = '';
-  const hasChampsOrComm = d6.includes('champions') || d6.includes('communication');
-  if (!hasChampsOrComm) d6comment = '❌ Brak sponsora zmiany i ambasadorów: transformacja zostanie "projektem IT"';
-  else if (d6.includes('incentives') && !d6.includes('training-role')) d6comment = '⚠️ Nagrody bez szkoleń = kupujesz compliance, nie komptencje';
-  else if (d6.includes('champions') && d6.includes('communication') && d6.includes('training-role')) d6comment = '✅ Najlepsza kombinacja: sponsor + ambasadorzy + kompetencje';
-  else d6comment = '✅ Dobra podstawa zarządzania zmianą';
-  breakdown.push({ label: '🔄 Change management', score: d6score, max: 15, choice: d6.map(id => SCORE_WEIGHTS.D6[id] !== undefined ? id : id).join(', ') || ':', comment: d6comment });
-  total += d6score;
-
-  return { total, breakdown };
-}
-
-function renderDeterministicScore(answers) {
-  const { total, breakdown } = calcDeterministicScore(answers);
+function renderDeterministicScore(det) {
+  const { total, breakdown } = escDeep(det || { total: 0, breakdown: [] });
   const pct = Math.round((total / 100) * 100);
   const color = total >= 75 ? '#16a34a' : total >= 55 ? '#d97706' : total >= 35 ? '#ea580c' : '#dc2626';
   const bg = total >= 75 ? '#dcfce7' : total >= 55 ? '#fef3c7' : total >= 35 ? '#ffedd5' : '#fee2e2';
@@ -1681,212 +1617,168 @@ function renderDeterministicScore(answers) {
 }
 
 // ═══════════════════════════════════════════════════
-// AI ANALYSIS
+// SUBMIT + AI QUEUE (wynik i analizę liczy Worker)
 // ═══════════════════════════════════════════════════
-function buildPrompt() {
-  const d0ans = state.answers[0];
-  const d1ans = state.answers[1];
-  const d2ans = state.answers[2];
-  const d3ans = state.answers[3];
-  const d4ans = state.answers[4];
-  const d5ans = state.answers[5];
-  
-  const d0text = d0ans !== undefined ? DECISIONS[0].options[d0ans].title + ': ' + DECISIONS[0].options[d0ans].desc : 'brak';
-  const d1text = d1ans !== undefined ? DECISIONS[1].options[d1ans].title + ': ' + DECISIONS[1].options[d1ans].desc : 'brak';
-  const d2text = d2ans ? Object.entries(d2ans).map(([k,v]) => { const item = DECISIONS[2].budgetItems.find(b=>b.id===k); return item.label+': '+v+'k PLN'; }).join(', ') : 'brak';
-  const d3text = d3ans !== undefined ? DECISIONS[3].options[d3ans].title + ': ' + DECISIONS[3].options[d3ans].desc : 'brak';
-  const d4text = d4ans ? d4ans.map((id,i) => { const item = DECISIONS[4].rankItems.find(r=>r.id===id); return (i+1)+'. '+item.label; }).join(', ') : 'brak';
-  const d5text = d5ans ? d5ans.map(id => { const c = DECISIONS[5].choices.find(c=>c.id===id); return c ? c.label : id; }).join(', ') : 'brak';
-  
-  const detScore = calcDeterministicScore(state.answers);
-  
-  return `Jesteś surowym egzaminatorem MBA i konsultantem transformacji cyfrowej. Twoja rola to uczciwa, ostra ocena strategii: NIE coaching, NIE komplementowanie. Studenci uczą się WYŁĄCZNIE gdy dostają prawdziwą ocenę swoich błędów.
-
-KONTEKST FIRMY: ProdukcjaPlus Sp. z o.o.: firma produkcyjna, 850 pracowników, 45 lat na rynku, stagnacja przychodów od 3 lat, BUDŻET TRANSFORMACJI: 500k PLN, CZAS: 6 miesięcy.
-
-DECYZJE STUDENTA:
-1. Diagnoza (DDDM): ${d0text}
-2. Strategia danych (DDDM): ${d1text}
-3. Budżet na ludzi i kompetencje (pula: 150k PLN): ${d2text}
-4. Strategia AI: ${d3text}
-5. Quick wins (ranking priorytetów): ${d4text}
-6. Change management: ${d5text}
-
-RUBRYKA OCENY: zastosuj rygorystycznie każdy punkt:
-
-DIAGNOZA (D1): PUŁAPKI:
-- "Digital Maturity Assessment zewnętrzny" za 80k PLN = 16% całego budżetu + 6 tygodni TYLKO na diagnozę. Przy budżecie 500k i 6 miesiącach: marnotrawstwo zasobów na etapie, który nie przynosi żadnej wartości operacyjnej.
-- "Podejście zintegrowane" za 45k PLN = kolejne marnotrawstwo; dobry CDO robi rapid assessment sam lub warsztatami.
-
-STRATEGIA DANYCH (D2): PUŁAPKI:
-- "Enterprise Data Warehouse + Power BI" za 120k PLN + 4 miesiące = 24% budżetu i 67% dostępnego czasu na samą infrastrukturę. Zostają 2 miesiące i 380k na wszystko inne. To błąd krytyczny: firma nie uzyska ROI w terminie.
-- "Modern Data Stack w chmurze" = wymaga kompetencji Data Engineera seniorskiego, których firma NIE MA (dział IT: 3 osoby, przeciążone bieżącą obsługą). Projekt skończy się porażką lub permanent dependency od konsultantów.
-
-AI (D4): PUŁAPKI:
-- "AI-first: szerokie wdrożenie" bez solidnych danych = wdrożenie AI na brudnych, niespójnych danych (4 osobne bazy bez integracji) = błędne predykcje, utrata zaufania zarządu. Statystyka: 60% projektów AI kończy się niepowodzeniem właśnie z tego powodu.
-- "AI w codziennej pracy (Microsoft Copilot)" = nie transformuje żadnego core procesu firmy produkcyjnej. To narzędzie produktywności biurowej, nie transformacja cyfrowa zakładu produkcyjnego.
-
-QUICK WINS (D5): PUŁAPKI:
-- "Cyfrowy onboarding pracowników" na 1. miejscu = najniższy bezpośredni ROI dla firmy produkcyjnej ze wszystkich opcji. Priorytetyzowanie onboardingu nad redukcją błędów zamówień (wartych 200k PLN/rok!) to błąd strategicznego myślenia.
-- Brak "Redukcji błędów w zamówieniach" w top 2 = przeoczenie największej konkretnej oszczędności dostępnej w firmie.
-
-BUDŻET LUDZI (D3): PUŁAPKI:
-- 0 PLN na szkolenia wewnętrzne = permanentna zależność od zewnętrznych. Każda zmiana w systemach wymaga nowego kontraktu. Firma nie buduje żadnych kompetencji wewnętrznych.
-- 0 PLN na nowe etaty przy ambitnej strategii AI/danych = kto utrzyma systemy po zakończeniu projektu?
-
-CHANGE MANAGEMENT (D6): PUŁAPKI:
-- Brak "Digital Champions" I jednocześnie brak "Komunikacji CEO" = transformacja zostaje "projektem IT" bez sponsora i ambasadorów. Przy 45% pracowników obawiających się cyfryzacji to gwarantowana niska adopcja.
-- Wybór "System nagród za adopcję" bez szkoleń = kupowanie compliance zamiast budowania kompetencji.
-
-WYNIK ALGORYTMICZNY (dla kalibracji Twojej oceny):
-Algorytm deterministyczny wyliczył ${detScore.total}/100 punktów.
-- Twój scoreOverall MUSI być zbliżony do tego wyniku (+/- 10 punktów max).
-- Jeśli detScore < 30: scoreOverall MUSI być <40.
-- Jeśli detScore 30-50: scoreOverall MUSI być 35-60.
-- Jeśli detScore 51-70: scoreOverall MUSI być 55-75.
-- Jeśli detScore > 70: scoreOverall MUSI być 65-90.
-
-KALIBRACJA ROI: używaj WYŁĄCZNIE tych przedziałów:
-- detScore < 25: ROI od -30% do -5% (inwestycja nie zwróci się w 6 mies.)
-- detScore 25-40: ROI od -5% do 20%
-- detScore 41-55: ROI od 15% do 45%
-- detScore 56-70: ROI od 40% do 80%
-- detScore 71-85: ROI od 75% do 130%
-- detScore > 85: ROI od 120% do 180%
-
-KALIBRACJA DOJRZAŁOŚCI CYFROWEJ:
-- detScore < 25: +0.0 lub +0.3 (firma nie ruszy)
-- detScore 25-45: +0.5
-- detScore 46-65: +1.0 lub +1.2
-- detScore 66-80: +1.3 lub +1.5
-- detScore > 80: +1.7 lub +2.0
-
-SPÓJNOŚĆ STRATEGII (krzyżowe):
-- Droga diagnoza (80k) + droga infrastruktura DWH (120k) + ambitne AI = 200k wydane zanim powstanie jakakolwiek wartość. Przy budżecie 500k to katastrofa cashflow projektu.
-- Tania diagnoza + szybkie dane + jeden pilot AI + mocny change mgmt = strategia pragmatyczna z realnym ROI.
-
-Zwróć WYŁĄCZNIE JSON (zero markdown, zero komentarzy, zero tekstu poza JSON):
-{
-  "profileName": "nazwa profilu odzwierciedlająca rzeczywisty charakter strategii (np. 'Kosztowny Perfekcjonista', 'Technologiczny Gambler', 'Pragmatyczny Strateg', 'Fundament bez Domu', 'Rynkowy Naiwny', 'Zrównoważony Pragmatyk')",
-  "profileEmoji": "pasujące emoji",
-  "scoreOverall": liczba 1-100 (SUROWA skala: <40 = poważne błędy strategiczne, 40-55 = przeciętna z błędami, 56-70 = dobra z niedociągnięciami, 71-85 = bardzo dobra, 86+ = wyjątkowa. NIE dawaj wysokiej oceny złej strategii),
-  "kpi": {
-    "digitalMaturity": "realistyczna zmiana poziomów po 6 mies. (może być +0.5 jeśli strategia słaba; maksymalnie +2.0)",
-    "roiEstimate": "ROI po 6 mies.: może być ujemny lub 0 jeśli błędy są poważne. Zakres: od -30% (strata) do 180% (wyjątkowa strategia). Podaj konkretny % z krótkim uzasadnieniem w nawiasie.",
-    "adoptionRisk": "Niskie/Średnie/Wysokie/Krytyczne"
-  },
-  "criticalMistakes": ["opis błędu krytycznego 1: co dokładnie poszło nie tak i dlaczego", "błąd 2 jeśli istnieje"],
-  "strengths": ["mocna strona 1: tylko jeśli naprawdę istnieje"],
-  "risks": ["konkretne ryzyko 1", "ryzyko 2", "ryzyko 3"],
-  "overallAssessment": "5-8 zdań SZCZEREJ, pogłębionej oceny. Zacznij od określenia charakteru strategii jako całości. Następnie wskaż które decyzje wzajemnie się wzmacniają lub osłabiają (synergie i konflikty). Jeśli student popełnił błędy kosztujące budżet lub czas: nazwij je konkretnie z szacunkiem strat. Zakończ jednym zdaniem o tym, czego ta strategia uczy o myśleniu o transformacji cyfrowej. Zero lukrowania, zero ogólników.",
-  "whatIf": [
-    {
-      "scenario": "Co gdyby wybrał(a) [wskaż konkretną, najważniejszą alternatywę dla najgorszej decyzji: podaj nazwę opcji]?",
-      "description": "3-4 zdania z KONKRETNYMI LICZBAMI: ile PLN oszczędności/zysku, ile tygodni szybciej, jaki wpływ na ROI (podaj % różnicy). Porównaj oba scenariusze numerycznie.",
-      "deltaROI": "szacowana zmiana ROI względem wybranej strategii, np. +25% lub -15%",
-      "deltaCost": "szacowana zmiana kosztu lub oszczędności w PLN, np. -80 000 PLN lub +45 000 PLN"
-    },
-    {
-      "scenario": "Co gdyby [drugi scenariusz: inna kluczowa decyzja do zmiany]?",
-      "description": "3-4 zdania z KONKRETNYMI LICZBAMI: jlr PLN, jaki wpływ na harmonogram (tygodnie), jaki wpływ na ryzyko adopcji.",
-      "deltaROI": "szacowana zmiana ROI",
-      "deltaCost": "szacowana zmiana kosztu w PLN"
-    },
-    {
-      "scenario": "Co gdyby wszystkie kluczowe decyzje były optymalne?",
-      "description": "2-3 zdania opisujące jak wyglądałaby idealna strategia dla ProdukcjaPlus w tym budżecie i czasie. Podaj docelowy ROI i dojrzałość cyfrową dla optymalnej strategii.",
-      "deltaROI": "ROI optymalnej strategii",
-      "deltaCost": "całkowity koszt optymalnej strategii z podziałem na główne kategorie"
-    }
-  ],
-  "recommendation": "2-3 zdania: jedna najważniejsza zmiana z uzasadnieniem finansowym (ile PLN lub % ROI by zyskał). Konkretna decyzja, nie ogólna zasada.",
-  "benchmark": {
-    "typical": "Jak wygląda typowa dobra strategia transformacji cyfrowej dla firmy produkcyjnej tej wielkości (2-3 zdania: konkretne proporcje budżetu, priorytety, czas do pierwszych wyników)?",
-    "studentVsBenchmark": "W czym strategia studenta odbiega od benchmarku: co zrobił lepiej, co gorzej (2-3 zdania z konkretnymi liczbami)?"
-  }
-}`;
-}
-
-// Hasło grupy z bieżącej sesji; Worker wymaga go także dla zapytań do AI.
+const WORKER_BASE = 'https://mba-quiz-proxy.michal-bojko-gdansk.workers.dev';
+const RESULT_KEY = 'mba_result_symulacja';
 function getSessionCode() {
   try { const s = JSON.parse(sessionStorage.getItem('mba_session')); return (s && s.password) || ''; } catch(e) { return ''; }
 }
+function escapeHtml(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// Kopia obiektu z wszystkimi tekstami zabezpieczonymi do wstawienia w HTML.
+function escDeep(v) {
+  if (typeof v === 'string') return escapeHtml(v);
+  if (Array.isArray(v)) return v.map(escDeep);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = escDeep(v[k]); return o; }
+  return v;
+}
+async function attemptCall(route, payload) {
+  const res = await fetch(WORKER_BASE + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ code: getSessionCode(), attempt_id: state.attemptId }, payload))
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), { status: res.status, data });
+  return data;
+}
 
+let lastResult = null;
 async function submitForAnalysis() {
   showScreen('loading');
   window.scrollTo(0, 0);
-  
+  const errEl = document.getElementById('aiRetryMsg');
+  errEl.style.display = 'none';
+  let R;
   try {
-    const prompt = buildPrompt();
-    const retryMsg = document.getElementById('aiRetryMsg');
-    const MAX_ATTEMPTS = 5;
-    let data = null;
-
-    // Limit tokenów/min w Groq jest wspólny dla wszystkich studentów, więc przy
-    // błędzie "rate limit" czekamy tyle, ile podaje API, i ponawiamy zapytanie.
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const response = await fetch('https://mba-quiz-proxy.michal-bojko-gdansk.workers.dev/gemini', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: getSessionCode(),
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.6, maxOutputTokens: 3000 }
-        })
-      });
-      data = await response.json();
-      if (data.candidates && data.candidates[0]) break;
-
-      const msg = data.error?.message || '';
-      const isRateLimit = response.status === 429 || /rate limit/i.test(msg);
-      if (!isRateLimit || attempt === MAX_ATTEMPTS) break;
-
-      const m = msg.match(/try again in ([\d.]+)s/i);
-      const waitSec = Math.min(Math.max(Math.ceil(m ? parseFloat(m[1]) : 10) + 3, 8), 30);
-      for (let left = waitSec; left > 0; left--) {
-        retryMsg.style.display = '';
-        retryMsg.textContent = 'Serwer AI jest chwilowo przeciążony. Ponawiam próbę za ' + left + ' s (próba ' + (attempt + 1) + ' z ' + MAX_ATTEMPTS + ').';
-        await new Promise(r => setTimeout(r, 1000));
-      }
-      retryMsg.style.display = 'none';
-    }
-    
-    if (!data.candidates || !data.candidates[0]) {
-      const reason = data.promptFeedback?.blockReason || data.error?.message || JSON.stringify(data).slice(0, 200);
-      throw new Error('Brak odpowiedzi od modelu AI. Szczegóły: ' + reason);
-    }
-    
-    const rawText = data.candidates[0].content.parts[0].text;
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error('Nie udało się sparsować odpowiedzi AI.');
-    
-    const analysis = JSON.parse(jsonMatch[0]);
-    
-    state.finished = true;
-    saveState();
-    
-    showResults(analysis);
-    setDialogContext(analysis);
-    saveToGitHub(analysis);
-    
+    R = await attemptCall('/attempt/submit', { answers: state.answers });
   } catch (err) {
-    showScreen('results');
-    document.getElementById('resultsContent').innerHTML = `<p style="color:var(--red); padding:20px;">Wystąpił błąd analizy AI. Spróbuj ponownie za chwilę.<br><small>${err.message}</small></p><div style="padding:0 20px 20px;"><button class="btn btn-primary" onclick="submitForAnalysis()">🔄 Ponów analizę AI</button></div>`;
-    document.getElementById('errorBox').style.display = 'block';
-    document.getElementById('errorBox').textContent = 'Błąd: ' + err.message;
-    // Decyzje studenta zapisujemy nawet wtedy, gdy analiza AI się nie powiodła (raz na sesję).
-    if (!window._savedWithoutAnalysis) {
-      window._savedWithoutAnalysis = true;
-      saveToGitHub(null);
-    }
+    errEl.style.display = '';
+    errEl.textContent = '';
+    errEl.appendChild(document.createTextNode('Nie udało się zapisać decyzji (' + err.message + '). Twoje odpowiedzi są zachowane. '));
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn btn-primary'; btn.style.marginTop = '10px';
+    btn.textContent = 'Spróbuj ponownie';
+    btn.onclick = submitForAnalysis;
+    errEl.appendChild(document.createElement('br')); errEl.appendChild(btn);
+    return;
   }
+  state.finished = true;
+  saveState();
+  handleResult(R);
+}
+
+function handleResult(R) {
+  lastResult = R;
+  if (R.nickname) state.nickname = R.nickname;
+  try { localStorage.setItem(RESULT_KEY, JSON.stringify({ attemptId: state.attemptId, resultCode: R.resultCode, nickname: state.nickname, savedAt: new Date().toISOString() })); } catch(e) {}
+  if (R.aiStatus === 'done' && R.analysis) showResults(R.analysis, R.detScore);
+  else showPending(R);
+  const badge = document.getElementById('savedBadge');
+  badge.style.display = 'block';
+  badge.textContent = '✓ Wyniki zapisane i przekazane prowadzącemu' + (R.number ? ' · #' + R.number : '');
+  if (R.resultCode) {
+    let rc = document.getElementById('symResultCodeBox');
+    if (!rc) {
+      rc = document.createElement('div');
+      rc.id = 'symResultCodeBox';
+      rc.style.cssText = 'margin-top:10px; font-size:0.85rem; color:#475569; text-align:center;';
+      badge.insertAdjacentElement('afterend', rc);
+    }
+    rc.textContent = 'Twój kod wyniku: ' + R.resultCode + '. Zapisz go, żeby zobaczyć wynik na innym urządzeniu (pole na pierwszej stronie ćwiczenia).';
+  }
+  if (R.aiStatus === 'done' && typeof R.dialogUsed === 'number') setDialogUsed(R.dialogUsed);
+  if (R.aiStatus === 'pending') scheduleAIPoll();
+}
+
+function etaText(sec) {
+  if (!sec || sec < 60) return 'mniej niż minuta';
+  return 'około ' + Math.round(sec / 60) + ' min';
+}
+function queueLine(R) {
+  return R.position ? `Jesteś ${R.position}. w kolejce z ${R.total}. Szacowany czas: ${etaText(R.etaSec)}.` : 'Analiza AI właśnie trwa.';
+}
+function showPending(R) {
+  showScreen('results');
+  const failed = R.aiStatus === 'failed';
+  document.getElementById('resultsContent').innerHTML = `
+    ${renderDeterministicScore(R.detScore)}
+    <div id="symQueueBox" style="background:${failed ? '#fef2f2' : '#fffbeb'}; border:1.5px solid ${failed ? '#dc2626' : '#f59e0b'}; border-radius:12px; padding:16px 18px; margin-bottom:18px; font-size:0.9rem; line-height:1.6; color:${failed ? '#7f1d1d' : '#78350f'};">
+      ${failed
+        ? '<strong>Analiza AI nie powiodła się.</strong> Serwer AI nie odpowiedział po kilku próbach. Twoje decyzje i wynik punktowy są zapisane i przekazane prowadzącemu.'
+        : `<div id="symQueuePos" style="font-weight:800; font-size:1.02rem; margin-bottom:4px;">${queueLine(R)}</div>
+           Wiele osób kończy symulację w tym samym momencie, a serwer AI analizuje strategie po kolei. Twoje decyzje i wynik punktowy są już zapisane i przekazane prowadzącemu; analiza AI dopisze się sama.
+           Możesz zostać na tej stronie albo wrócić później na tym samym urządzeniu.`}
+    </div>
+    <div style="text-align:center; margin-top:24px;">
+      <a href="index.html" style="display:inline-block;padding:12px 28px;background:#4A8F8A;color:#fff;border-radius:3px;text-decoration:none;font-weight:700;font-size:15px;">🏠 Wróć do strony głównej</a>
+    </div>`;
+  window.scrollTo(0, 0);
+}
+
+let aiPollTimer = null;
+function scheduleAIPoll() {
+  if (aiPollTimer) clearTimeout(aiPollTimer);
+  aiPollTimer = setTimeout(pollAI, document.hidden ? 30000 : 8000);
+}
+async function pollAI() {
+  aiPollTimer = null;
+  if (!state.attemptId || !getSessionCode()) return;
+  try {
+    const R = await attemptCall('/attempt/status', {});
+    if (R.aiStatus !== 'pending') { handleResult(R); return; }
+    const pos = document.getElementById('symQueuePos');
+    if (pos) pos.textContent = queueLine(R);
+  } catch (e) { console.warn('Status analizy AI:', e.message); }
+  scheduleAIPoll();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && aiPollTimer) { clearTimeout(aiPollTimer); pollAI(); } });
+
+async function openSavedAttempt(attemptId) {
+  state.attemptId = attemptId;
+  showScreen('loading');
+  try {
+    handleResult(await attemptCall('/attempt/status', {}));
+  } catch (e) {
+    showScreen('intro');
+    document.getElementById('symResultCodeErr').textContent = e.message || 'Nie udało się odczytać wyniku.';
+  }
+}
+function resumeSavedResult() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(RESULT_KEY)); } catch(e) {}
+  if (saved && saved.attemptId) openSavedAttempt(saved.attemptId);
+}
+async function lookupResultCode() {
+  const errEl = document.getElementById('symResultCodeErr');
+  const code = (document.getElementById('symResultCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  errEl.textContent = '';
+  if (code.length !== 8) { errEl.textContent = 'Kod wyniku ma 8 znaków, na przykład K7MP-R4XW.'; return; }
+  try {
+    state.attemptId = null;
+    const found = await attemptCall('/attempt/lookup', { result_code: code });
+    if (found.exercise !== 'symulacja-transformacja') { errEl.textContent = 'Ten kod należy do innego ćwiczenia.'; return; }
+    openSavedAttempt(found.attempt_id);
+  } catch (e) { errEl.textContent = e.message || 'Nie udało się odczytać wyniku.'; }
+}
+function checkForSavedResult() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(RESULT_KEY)); } catch(e) {}
+  const b = document.getElementById('symResumeBanner');
+  if (!b) return;
+  if (saved && saved.attemptId) {
+    b.style.display = '';
+    try { document.getElementById('symResumeWhen').textContent = new Date(saved.savedAt).toLocaleString('pl-PL'); } catch(e) {}
+  } else b.style.display = 'none';
 }
 
 // ═══════════════════════════════════════════════════
 // SHOW RESULTS
 // ═══════════════════════════════════════════════════
-function showResults(a) {
+function showResults(rawAnalysis, detScore) {
   showScreen('results');
+  const a = escDeep(rawAnalysis);
   
   const scoreColor = a.scoreOverall >= 75 ? '#16a34a' : a.scoreOverall >= 50 ? '#d97706' : '#dc2626';
   const scoreBg = a.scoreOverall >= 75 ? '#dcfce7' : a.scoreOverall >= 50 ? '#fef3c7' : '#fee2e2';
@@ -1946,7 +1838,7 @@ function showResults(a) {
       </div>
     </div>
 
-    ${renderDeterministicScore(state.answers)}
+    ${renderDeterministicScore(detScore)}
     
     <div class="ai-content">
       <div class="section-block">
@@ -2045,10 +1937,27 @@ function showResults(a) {
 // ══════════════════════════════════════════════════════════════
 let dialogQuestions = 0;
 const DIALOG_LIMIT = 2;
-let dialogContext = null; // stores analysis for context
-
-function setDialogContext(analysis) {
-  dialogContext = analysis;
+function setDialogUsed(n) {
+  dialogQuestions = Math.min(DIALOG_LIMIT, Number(n) || 0);
+  const c = document.getElementById('dialog-counter');
+  if (c) c.textContent = dialogQuestions + '/2 pytań';
+  if (dialogQuestions >= DIALOG_LIMIT) {
+    const w = document.getElementById('dialog-input-wrap'); if (w) w.style.display = 'none';
+    const m = document.getElementById('dialog-limit-msg'); if (m) m.style.display = '';
+  }
+}
+function dialogBubble(kind, text) {
+  const outer = document.createElement('div');
+  outer.style.marginBottom = kind === 'q' ? '10px' : '14px';
+  const inner = document.createElement('div');
+  inner.style.cssText = kind === 'q' ? 'background:#f1f5f9;border-radius:8px;padding:10px 14px;font-size:0.88rem;color:#1e293b;'
+    : kind === 'a' ? 'background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 14px;font-size:0.88rem;color:#14532d;line-height:1.6;white-space:pre-wrap;'
+    : 'background:#fef2f2;border-radius:8px;padding:10px 14px;font-size:0.85rem;color:#dc2626;';
+  if (kind !== 'e') { const b = document.createElement('strong'); b.textContent = kind === 'q' ? 'Ty: ' : '🤖 AI: '; inner.appendChild(b); }
+  inner.appendChild(document.createTextNode(kind === 'a' ? String(text).replace(/\*\*(.+?)\*\*/g, '$1') : text));
+  outer.appendChild(inner);
+  document.getElementById('dialog-history').appendChild(outer);
+  return inner;
 }
 
 async function sendDialogQuestion() {
@@ -2056,171 +1965,43 @@ async function sendDialogQuestion() {
   const input = document.getElementById('dialog-input');
   const question = input.value.trim();
   if (!question) return;
-
   const btn = document.getElementById('dialog-send-btn');
-  btn.disabled = true;
-  btn.textContent = '...';
-  input.disabled = true;
-
-  // Show question in history
-  const history = document.getElementById('dialog-history');
-  history.insertAdjacentHTML('beforeend', `
-    <div style="margin-bottom:10px;">
-      <div style="background:#f1f5f9;border-radius:8px;padding:10px 14px;font-size:0.88rem;color:#1e293b;">
-        <strong>Ty:</strong> ${question}
-      </div>
-    </div>
-  `);
+  btn.disabled = true; btn.textContent = '...'; input.disabled = true;
+  dialogBubble('q', question);
   input.value = '';
 
-  // Build context prompt
-  const contextStr = dialogContext ? `
-Kontekst: Analiza strategii studenta dla ProdukcjaPlus Sp. z o.o. (firma produkcyjna, 850 prac., budżet 500k PLN, 6 miesięcy).
-Profil studenta: ${dialogContext.profileName} (wynik ${dialogContext.scoreOverall}/100).
-Ocena AI: ${dialogContext.overallAssessment}
-Kluczowe błędy: ${(dialogContext.criticalMistakes||[]).join('; ')}
-Rekomendacja: ${dialogContext.recommendation}
-` : '';
-
-  const prompt = `${contextStr}
-Student zadaje pytanie dotyczące swojej analizy strategii transformacji cyfrowej.
-Odpowiedz konkretnie, merytorycznie, w 3-5 zdaniach. Jeśli pytanie dotyczy liczb: podaj konkretne liczby (PLN, %, tygodnie).
-
-Pytanie: ${question}
-
-Odpowiedz po polsku, bez zbędnych wstępów.`;
-
-  try {
-    const res = await fetch('https://mba-quiz-proxy.michal-bojko-gdansk.workers.dev/gemini', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: getSessionCode(),
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.5, maxOutputTokens: 600 }
-      })
-    });
-    const data = await res.json();
-    const answer = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Brak odpowiedzi. Spróbuj ponownie.';
-
-    history.insertAdjacentHTML('beforeend', `
-      <div style="margin-bottom:14px;">
-        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px 14px;font-size:0.88rem;color:#14532d;line-height:1.6;">
-          <strong>🤖 AI:</strong> ${answer}
-        </div>
-      </div>
-    `);
-  } catch(e) {
-    history.insertAdjacentHTML('beforeend', `
-      <div style="margin-bottom:10px;">
-        <div style="background:#fef2f2;border-radius:8px;padding:10px 14px;font-size:0.85rem;color:#dc2626;">
-          Błąd połączenia. Spróbuj ponownie za chwilę.
-        </div>
-      </div>
-    `);
+  // Gdy serwer AI jest zajęty, Worker oddaje pytanie i podaje czas oczekiwania; czekamy do 3 minut.
+  const deadline = Date.now() + 3 * 60 * 1000;
+  let waitNote = null, answered = false;
+  while (true) {
+    try {
+      const r = await attemptCall('/attempt/ai', { kind: 'cdo-dialog', question });
+      if (waitNote) waitNote.parentNode.remove();
+      dialogBubble('a', r.answer);
+      setDialogUsed(DIALOG_LIMIT - (Number(r.left) || 0));
+      answered = true;
+      break;
+    } catch (e) {
+      const d = e.data || {};
+      if (e.status === 429 && d.busy && Date.now() + (d.retryAfter || 15) * 1000 < deadline) {
+        let left = Math.max(5, Math.min(60, Math.ceil(d.retryAfter || 15)));
+        if (!waitNote) waitNote = dialogBubble('e', '');
+        while (left > 0) {
+          waitNote.textContent = 'Serwer AI jest teraz zajęty analizą innych osób. Pytanie wyślę ponownie za ' + left + ' s.';
+          await new Promise(r => setTimeout(r, 1000)); left--;
+        }
+        continue;
+      }
+      if (waitNote) waitNote.parentNode.remove();
+      dialogBubble('e', e.status === 429 && !d.busy ? 'Wykorzystano już oba pytania.' : 'Nie udało się uzyskać odpowiedzi (' + e.message + '). Spróbuj ponownie za chwilę; pytanie nie zostało policzone.');
+      if (e.status === 429 && !d.busy) setDialogUsed(DIALOG_LIMIT);
+      break;
+    }
   }
-
-  dialogQuestions++;
-  document.getElementById('dialog-counter').textContent = dialogQuestions + '/2 pytań';
-
-  if (dialogQuestions >= DIALOG_LIMIT) {
-    document.getElementById('dialog-input-wrap').style.display = 'none';
-    document.getElementById('dialog-limit-msg').style.display = '';
-  } else {
-    btn.disabled = false;
-    btn.textContent = 'Wyślij →';
-    input.disabled = false;
+  if (dialogQuestions < DIALOG_LIMIT) {
+    btn.disabled = false; btn.textContent = 'Wyślij →'; input.disabled = false;
+    if (!answered) input.value = question;
     input.focus();
-  }
-}
-
-// ═══════════════════════════════════════════════════
-// SAVE TO GITHUB
-// ═══════════════════════════════════════════════════
-async function saveToGitHub(analysis) {
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('pl-PL');
-  
-  const decisionsText = DECISIONS.map((d, idx) => {
-    const ans = state.answers[idx];
-    let ansText = ':';
-    if (d.type === 'options' && ans !== undefined) {
-      ansText = `${d.options[ans].letter}: ${d.options[ans].title}`;
-    } else if (d.type === 'budget' && ans) {
-      ansText = Object.entries(ans).map(([k,v]) => {
-        const item = d.budgetItems.find(b=>b.id===k);
-        return item.label+': '+v+'k PLN';
-      }).join(', ');
-    } else if (d.type === 'rank' && ans) {
-      ansText = ans.map((id,i) => {
-        const item = d.rankItems.find(r=>r.id===id);
-        return `${i+1}. ${item.label}`;
-      }).join('; ');
-    } else if (d.type === 'multi-choice' && ans) {
-      ansText = ans.map(id => { const c = d.choices.find(c=>c.id===id); return c ? c.label : id; }).join(', ');
-    }
-    return `**${d.id}. ${d.title}:** ${ansText}`;
-  }).join('\n');
-  
-  const hasAI = !!analysis;
-  const profileLine = hasAI ? `${analysis.profileEmoji} ${analysis.profileName}` : 'brak (analiza AI nie powiodła się)';
-  const aiSection = hasAI ? `### Analiza AI
-
-**Ocena ogólna:** ${analysis.overallAssessment}
-
-**Mocne strony:**
-${(analysis.strengths || []).map(s => `- ${s}`).join('\n')}
-
-**Ryzyka:**
-${(analysis.risks || []).map(r => `- ${r}`).join('\n')}
-
-**KPI:**
-- Dojrzałość cyfrowa: ${analysis.kpi.digitalMaturity}
-- Szacowany ROI: ${analysis.kpi.roiEstimate}
-- Ryzyko adopcji: ${analysis.kpi.adoptionRisk}
-
-**Rekomendacja:** ${analysis.recommendation}` : '### Analiza AI\n\nNie wykonano: błąd modelu AI (np. limit zapytań). Student może ponowić analizę, wtedy pojawi się osobne zgłoszenie z pełnym wynikiem.';
-
-  const body = `## 🏭 Symulacja Transformacji Cyfrowej: Wyniki
-
-**Student:** ${state.nickname}
-**Data:** ${dateStr}
-**Profil:** ${profileLine}
-**Ocena spójności (AI):** ${hasAI ? analysis.scoreOverall + '/100' : 'brak'}
-**Wynik punktowy (algorytm):** ${calcDeterministicScore(state.answers).total}/100
-
----
-
-### Decyzje
-
-${decisionsText}
-
----
-
-${aiSection}`;
-
-  const _session = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
-
-  try {
-    const response = await fetch('https://mba-quiz-proxy.michal-bojko-gdansk.workers.dev/private-issue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code: _session && _session.password,
-        title: `🏭 Symulacja Transformacji: ${state.nickname}${getGroupName() ? ': ' + getGroupName() : ''}: ${hasAI ? analysis.profileName : 'BEZ ANALIZY AI'}: ${dateStr}`,
-        body: body + (getGroupName() ? '\n\n---\n**Grupa:** ' + getGroupName() : ''),
-        labels: ['symulacja-transformacja']
-      })
-    });
-    
-    if (response.ok) {
-      const _symD = await response.json();
-      const _badge = document.getElementById('savedBadge');
-      _badge.style.display = 'block';
-      _badge.textContent = _symD.number ? `✓ Wyniki zapisane · #${_symD.number}` : '✓ Wyniki zapisane';
-    }
-  } catch (e) {
-    console.warn('Nie udało się zapisać do GitHub:', e);
   }
 }
 
@@ -2228,6 +2009,7 @@ ${aiSection}`;
 // INIT: restore from localStorage if possible
 // ═══════════════════════════════════════════════════
 window.addEventListener('load', () => {
+  checkForSavedResult();
   const saved = loadState();
   if (saved && !saved.finished) {
     // Pre-fill nickname if we have it

@@ -920,6 +920,7 @@ function startQuiz() {
   err.classList.remove('visible');
   currentQ = 0;
   answers  = [];
+  attemptId = null;
   loadQuestion(0);
   showScreen('question');
 }
@@ -1027,57 +1028,29 @@ function retrySubmit() {
   postToGitHub(nickname, answers, audit);
 }
 
-async function postToGitHub(nick, ans, audit) {
-  const confMap = ['', '★☆☆☆☆','★★☆☆☆','★★★☆☆','★★★★☆','★★★★★'];
-  const choiceMap = { tak: '✅ Tak', nie: '❌ Nie', nie_wiem: '🤷 Nie wiem' };
-  const dirMap = { pos: '📈 Pozytywna', neg: '📉 Negatywna', nieokreślona: '— (nieokreślona)' };
-
-  const lines = ans.map((a, i) => {
-    return `### Pytanie ${i+1}: ${a.question}
-| | |
-|---|---|
-| Metryka A | \`${a.metricA}\` |
-| Metryka B | \`${a.metricB}\` |
-| Korelacja? | ${choiceMap[a.choice]} |${a.choice==='tak' ? `\n| Kierunek | ${dirMap[a.direction]||'—'} |` : ''}
-| Pewność | ${confMap[a.confidence] || '—'} |
-`;
-  }).join('\n');
-
-  const body = `## 📊 Odpowiedzi: **${nick}**
-
-> Wysłano: ${new Date().toLocaleString('pl-PL')} | Test intuicji — Korelacja Danych MBA
-
----
-
-${lines}
-
----
-
-${audit ? `## 🔍 Data Audit\n\n${audit}\n` : '> Brak Data Audit.'}`;
-
+// Treść wpisu buduje Worker z odpowiedzi; próba ma jeden zapis, więc ponowienie nie tworzy duplikatu.
+let attemptId = null;
+async function attemptCall(route, payload) {
   const _session = (() => { try { return JSON.parse(sessionStorage.getItem('mba_session')); } catch(e) { return null; } })();
-
+  const res = await fetch(WORKER_URL + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ code: _session && _session.password, attempt_id: attemptId }, payload))
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), { status: res.status, http: true });
+  return data;
+}
+async function postToGitHub(nick, ans, audit) {
   try {
-    const res = await fetch(WORKER_URL + '/private-issue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: _session && _session.password,
-          title: `📊 Korelacja Danych — ${nick}${getGroupName() ? ' — ' + getGroupName() : ''} — ${new Date().toLocaleDateString('pl-PL')}`,
-          body: body + (getGroupName() ? '\n\n---\n**Grupa:** ' + getGroupName() : ''),
-          labels: ['korelacja-danych']
-        })
-      });
-
-    if (res.ok) {
-      const _kData = await res.json();
-      showSuccess(nick, ans, audit, _kData.number || true);
-    } else {
-      const err = await res.json();
-      showError(`GitHub odpowiedział błędem: ${err.error || err.message || res.status}`);
-    }
+    if (!attemptId) attemptId = (await attemptCall('/attempt/start', { exercise: 'korelacja-danych', nickname: nick })).attempt_id;
+    const r = await attemptCall('/attempt/submit', {
+      answers: ans.map(a => ({ choice: a.choice, direction: a.direction, confidence: a.confidence })),
+      audit
+    });
+    showSuccess(nick, ans, audit, r.number || true);
   } catch (e) {
-    showError('Brak połączenia z internetem lub błąd sieci. Sprawdź połączenie i spróbuj ponownie.');
+    if (e.http) showError(`Serwer odpowiedział błędem: ${e.message}`);
+    else showError('Brak połączenia z internetem lub błąd sieci. Sprawdź połączenie i spróbuj ponownie.');
   }
 }
 

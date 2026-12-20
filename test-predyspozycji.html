@@ -400,26 +400,6 @@ async function verifyGroupGate() {
 let BANK = null;
 
 // Load public questions from JSON (no answers inside)
-async function loadBank() {
-  if (BANK) return BANK;
-  try {
-    const res = await fetch('questions.json?v=3');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    BANK = await res.json();
-  } catch(e) {
-    console.warn('questions.json fetch failed:', e);
-    // Fallback: try absolute URL
-    try {
-      const base = window.location.href.replace(/[^/]*$/, '');
-      const res2 = await fetch(base + 'questions.json?v=3');
-      BANK = await res2.json();
-    } catch(e2) {
-      console.error('loadBank failed completely:', e2);
-      throw new Error('Nie udało się załadować pytań. Odśwież stronę.');
-    }
-  }
-  return BANK;
-}
 const ALL_EX = ['01','02','03','04','05','test','predyspozycje'];
 let QUIZ = [], answers = [], answerData = [], currentQ = 0, nickname = '';
 
@@ -428,6 +408,17 @@ let TOTAL_QUESTIONS = 20; // overridden by /get-test-config
 let timerStart = null;
 let timerInterval = null;
 let lastNotifiedPct = 0;
+
+let ATTEMPT_ID = null;
+async function attemptCall(route, payload) {
+  const res = await fetch(WORKER + route, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({ code: getSessionCode(), attempt_id: ATTEMPT_ID }, payload))
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), { status: res.status });
+  return data;
+}
 
 async function loadTestConfig() {
   try {
@@ -445,37 +436,6 @@ async function loadTestConfig() {
 }
 
 
-async function pickQuestions() {
-  const bank = await loadBank();
-  const total = TOTAL_QUESTIONS;
-  const perCat = Math.floor(total / 3);
-  const extra  = total - perCat * 3; // remainder goes to first categories
-
-  function pickCat(pool, n) {
-    const easy   = shuffle(pool.filter(q => q.diff === 'easy'));
-    const medium = shuffle(pool.filter(q => q.diff === 'medium'));
-    const hard   = shuffle(pool.filter(q => q.diff === 'hard'));
-    // 1 easy, rest split ~50/50 medium/hard
-    const nEasy   = Math.min(1, easy.length);
-    const nRest   = n - nEasy;
-    const nMedium = Math.ceil(nRest / 2);
-    const nHard   = nRest - nMedium;
-    const picked  = [];
-    if (nEasy)   picked.push(...easy.slice(0, nEasy));
-    picked.push(...medium.slice(0, nMedium));
-    picked.push(...hard.slice(0, nHard));
-    return shuffle(picked);
-  }
-
-  const nJ = perCat + (extra > 0 ? 1 : 0);
-  const nM = perCat + (extra > 1 ? 1 : 0);
-  const nW = perCat;
-
-  const j = pickCat(bank.jezykowe,      nJ);
-  const m = pickCat(bank.matematyczne,  nM);
-  const w = pickCat(bank.werbalne,      nW);
-  return shuffle([...j, ...m, ...w]);
-}
 
 function shuffle(a) {
   const b = [...a];
@@ -564,10 +524,14 @@ async function startWithNick() {
   const btn = document.querySelector('#screen-welcome .btn-primary, #screen-tutorial .btn-primary');
   if (btn) { btn.disabled = true; btn.textContent = 'Ładowanie pytań...'; }
   try {
-    await loadTestConfig();
-  const wqc = document.getElementById('welcome-q-count');
-  if (wqc) wqc.textContent = TOTAL_QUESTIONS;
-  QUIZ = await pickQuestions();
+    // Pytania losuje Worker; klucz zostaje po stronie serwera.
+    const data = await attemptCall('/attempt/start', { exercise: 'predyspozycje', nickname: nick });
+    ATTEMPT_ID = data.attempt_id;
+    QUIZ = data.questions;
+    TOTAL_QUESTIONS = data.totalQuestions;
+    TOTAL_TIME = data.secsPerQuestion * TOTAL_QUESTIONS;
+    const wqc = document.getElementById('welcome-q-count');
+    if (wqc) wqc.textContent = TOTAL_QUESTIONS;
   } catch(e) {
     if (btn) { btn.disabled = false; btn.textContent = 'Spróbuj ponownie'; }
     document.getElementById('nick-err').textContent = e.message || 'Błąd ładowania pytań. Odśwież stronę.';
@@ -635,22 +599,22 @@ function getSessionCode() {
 async function selectAnswer(i) {
   if (answers[currentQ] !== null) return;
   answers[currentQ] = i;
-  // Show "checking..." state immediately
   document.querySelectorAll('.option-btn').forEach(b => b.disabled = true);
   const q = QUIZ[currentQ];
   try {
-    const res = await fetch(WORKER + '/check-answer', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ code: getSessionCode(), id: q.id, selected: i })
-    });
-    const data = await res.json();
+    // Pierwsza odpowiedź na pytanie jest ostateczna (Worker zapisuje ją i oddaje wynik).
+    const data = await attemptCall('/attempt/answer', { qid: q.id, selected: i });
+    answers[currentQ] = data.selected;
     answerData[currentQ] = data;
-    // Patch question with explain for review
     q._correct = data.correctIndex;
     q._explain = data.explain;
   } catch(e) {
-    // Fallback: mark as answered without validation data
-    answerData[currentQ] = { correct: null, correctIndex: null, explain: '' };
+    // Odpowiedź nie dotarła: można kliknąć jeszcze raz.
+    answers[currentQ] = null;
+    answerData[currentQ] = null;
+    renderQuestion();
+    alert('Nie udało się wysłać odpowiedzi (' + e.message + '). Kliknij odpowiedź jeszcze raz.');
+    return;
   }
   renderQuestion();
 }
@@ -660,23 +624,23 @@ function prevQ() { if (currentQ > 0) { currentQ--; renderQuestion(); } }
 async function finishQuiz() {
   stopTimer();
   showScreen('result');
-  const correct = answerData.filter((ad,i) => ad && ad.correct).length;
-  const cats = { j:{label:'Językowe',right:0,total:0}, m:{label:'Matematyczne',right:0,total:0}, w:{label:'Werbalne',right:0,total:0} };
-  QUIZ.forEach((q,i) => {
-    const k = q.id[0];
-    cats[k].total++;
-    if (answerData[i] && answerData[i].correct) cats[k].right++;
-  });
-  const pct = Math.round(correct/TOTAL_QUESTIONS*100);
-  let level = pct >= 80 ? 'Wysoki poziom predyspozycji' : pct >= 55 ? 'Dobry poziom predyspozycji' : 'Obszary do rozwoju';
-  let levelDesc = pct >= 80 ? 'Wyniki wskazują na silne predyspozycje analityczne i komunikacyjne.' : pct >= 55 ? 'Solidna podstawa — pewne obszary warto wzmocnić.' : 'Wyniki wskazują konkretne obszary do pracy przed programem.';
+  let R;
+  try {
+    R = await attemptCall('/attempt/submit', {});
+  } catch(e) {
+    document.getElementById('result-container').innerHTML = '';
+    showSaveStatus(false, finishQuiz);
+    return;
+  }
+  const correct = R.correct, pct = R.pct, cats = R.cats;
+  const byId = {}; R.review.forEach(r => { byId[r.id] = r; });
 
   let reviewHtml = QUIZ.map((q,i) => {
-    const ad = answerData[i];
-    const isOk = ad && ad.correct;
-    const chosen = answers[i] !== null ? q.options[answers[i]] : '(brak odpowiedzi)';
-    const correctOpt = (ad && ad.correctIndex !== null) ? q.options[ad.correctIndex] : '—';
-    const explain = (ad && ad.explain) ? ad.explain : '';
+    const ad = byId[q.id] || {};
+    const isOk = !!ad.correct;
+    const chosen = ad.selected !== null && ad.selected !== undefined ? q.options[ad.selected] : '(brak odpowiedzi)';
+    const correctOpt = (ad.correctIndex !== null && ad.correctIndex !== undefined) ? q.options[ad.correctIndex] : '—';
+    const explain = ad.explain || '';
     return `<div class="review-item">
       <div class="q-meta">${catLabel(q.id)} ${diffLabel(q.diff)}</div>
       <div class="review-q">${q.question || 'Stwierdzenie: '+q.statement}</div>
@@ -688,10 +652,10 @@ async function finishQuiz() {
 
   document.getElementById('result-container').innerHTML = `
     <div class="result-hero">
-      <div class="score">${correct}<span style="font-size:2rem;opacity:0.6">/${TOTAL_QUESTIONS}</span></div>
+      <div class="score">${correct}<span style="font-size:2rem;opacity:0.6">/${R.total}</span></div>
       <div class="score-sub">${pct}% poprawnych odpowiedzi</div>
-      <h2>${level}</h2>
-      <p>${levelDesc}</p>
+      <h2>${R.level}</h2>
+      <p>${R.levelDesc}</p>
     </div>
     <div class="result-grid">
       ${Object.entries(cats).map(([k,c])=>`
@@ -706,71 +670,8 @@ async function finishQuiz() {
       <button class="btn btn-ghost" onclick="location.href='index.html'">← Powrót do platformy</button>
     </div>`;
 
-  // Save to GitHub Issues
-  await saveResult(correct, pct, cats);
-}
-
-async function saveResult(correct, pct, cats) {
-  const session = (() => { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch(e){return null;} })();
-  const groupName = session ? session.groupName : 'Nieznana';
-  const password  = session ? session.password  : '';
-
-  // Build per-question detail table
-  const level = pct >= 80 ? 'Wysoki poziom predyspozycji' : pct >= 55 ? 'Dobry poziom predyspozycji' : 'Obszary do rozwoju';
-  const diffMap = { easy: 'Łatwe', medium: 'Średnie', hard: 'Trudne' };
-  const catMap  = { j: 'Skojarzenia', m: 'Matematyczne', w: 'Werbalne' };
-
-  let detailRows = '';
-  QUIZ.forEach((q, i) => {
-    const ad = answerData[i];
-    const isOk = ad && ad.correct;
-    const chosen  = answers[i] !== null ? q.options[answers[i]] : '(brak)';
-    const correct_opt = (ad && ad.correctIndex !== null) ? q.options[ad.correctIndex] : '?';
-    const cat = catMap[q.id[0]] || q.id[0];
-    const diff = diffMap[q.diff] || q.diff;
-    const qText = q.question || q.statement || '';
-    detailRows += `| ${i+1} | ${cat} | ${diff} | ${qText.substring(0,60)}${qText.length>60?'...':''} | ${chosen} | ${correct_opt} | ${isOk ? 'TAK' : 'NIE'} |\n`;
-  });
-
-  const body = [
-    '## Test Predyspozycji — Wyniki',
-    '',
-    `**Ksywa:** ${nickname}`,
-    `**Grupa:** ${groupName}`,
-    `**Data:** ${new Date().toLocaleString('pl-PL')}`,
-    '',
-    '### Wynik ogólny',
-    '',
-    `**${correct}/${TOTAL_QUESTIONS} (${pct}%) — ${level}**`,
-    '',
-    '| Kategoria | Wynik | Procent |',
-    '|---|---|---|',
-    `| Skojarzenia | ${cats.j.right}/${cats.j.total} | ${Math.round(cats.j.right/cats.j.total*100)}% |`,
-    `| Matematyczne | ${cats.m.right}/${cats.m.total} | ${Math.round(cats.m.right/cats.m.total*100)}% |`,
-    `| Werbalne | ${cats.w.right}/${cats.w.total} | ${Math.round(cats.w.right/cats.w.total*100)}% |`,
-    '',
-    '### Szczegóły — odpowiedzi',
-    '',
-    '| Nr | Kategoria | Trudność | Pytanie | Odpowiedź studenta | Poprawna | OK? |',
-    '|---|---|---|---|---|---|---|',
-    detailRows.trim(),
-  ].join('\n');
-
-  let saved = false;
-  try {
-    const res = await fetch(WORKER + '/private-issue', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        title: `[Predyspozycje] ${nickname} — ${groupName} — ${correct}/${TOTAL_QUESTIONS} (${pct}%)`,
-        body,
-        labels: ['predyspozycje'],
-        code: password
-      })
-    });
-    const data = await res.json().catch(() => null);
-    saved = res.ok && !!(data && data.number);
-  } catch(e) { console.warn('Issue save failed', e); }
-  showSaveStatus(saved, () => saveResult(correct, pct, cats));
+  // Worker zapisał wynik przy /attempt/submit.
+  showSaveStatus(!!R.number, finishQuiz);
 }
 
 // Informacja na ekranie wyniku, czy wynik naprawdę dotarł do prowadzącego.

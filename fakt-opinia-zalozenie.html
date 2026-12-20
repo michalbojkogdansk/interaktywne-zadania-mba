@@ -265,7 +265,6 @@ const WORKER = 'https://mba-quiz-proxy.michal-bojko-gdansk.workers.dev';
 const SESSION_KEY = 'mba_session';
 const EXERCISE_ID = 'fakt-opinia';
 // Hasło do klucza odpowiedzi podaje prowadzący na zajęciach (wielkość liter bez znaczenia).
-const HINT_PASS = 'HinT';
 
 // ── Teksty interfejsu (PL/EN) ───────────────────────────────────────────────
 // Statyczny HTML: tekst PL zostaje w HTML (data-i18n), I18N.en go tłumaczy.
@@ -313,6 +312,8 @@ const I18N = {
     'unlock.h': 'Poznaj odpowiedzi', 'unlock.label': 'Hasło od prowadzącego', 'unlock.btn': 'Poznaj odpowiedzi',
     'unlock.hint': 'Wpisz hasło, żeby zobaczyć klucz i punkty dla tego etapu.',
     'unlock.bad': 'Złe hasło. Spróbuj jeszcze raz.',
+    'unlock.net': 'Nie udało się połączyć z serwerem. Sprawdź połączenie i spróbuj ponownie.',
+    'start.net': 'Nie udało się rozpocząć ćwiczenia. Sprawdź połączenie i spróbuj ponownie.',
     'learn.eyebrow': 'Wprowadzenie', 'learn.h': 'Fakt, opinia, założenie',
     'learn.p': 'Trzy typy zdań, dwa pojęcia i jedna zasada. Przeczytaj, wypróbuj na trzech zdaniach i dopiero potem zaczynasz.',
     'def.F.h': 'Fakt', 'def.F.p': 'Zdanie, które da się sprawdzić w danych, dokumencie lub u źródła. Zwykle ma liczbę, datę albo nazwę.', 'def.F.ex': '„Newsletter kosztował 2 000 zł i dał 2 umowy.”', 'def.F.q': 'Pytanie kontrolne: czy mogę to sprawdzić?',
@@ -416,6 +417,8 @@ const I18N = {
     'unlock.h': 'See the answers', 'unlock.label': 'Password from your instructor', 'unlock.btn': 'See the answers',
     'unlock.hint': 'Enter the password to see the key and points for this stage.',
     'unlock.bad': 'Wrong password. Try again.',
+    'unlock.net': 'Could not reach the server. Check your connection and try again.',
+    'start.net': 'Could not start the exercise. Check your connection and try again.',
     'learn.eyebrow': 'Introduction', 'learn.h': 'Fact, opinion, assumption',
     'learn.p': 'Three types of statements, two concepts and one rule. Read them, try them on three statements, and only then start.',
     'def.F.h': 'Fact', 'def.F.p': 'A statement you can check in data, a document or at the source. It usually has a number, a date or a name.', 'def.F.ex': '“The newsletter cost PLN 2,000 and brought 2 contracts.”', 'def.F.q': 'Check question: can I verify this?',
@@ -471,255 +474,242 @@ const I18N = {
   }
 };
 
-// ── Scenariusze (PL i EN mają te same id i klucze) ─────────────────────────
-// teza.pts: 0-2. fakty.k: K = kluczowy, N = prawdziwy, ale nie rozstrzyga, T = pułapka.
-// ofz.key: F = fakt, O = opinia, Z = założenie (w EN wyświetlane jako A).
+// ── Scenariusze (PL i EN mają te same id) ──────────────────────────────────
+// Tylko treść. Klucz, punkty i komentarze są w Workerze (/fo/unlock, /attempt/submit).
 const SCEN = {
 pl: [
 /* 1 */
 {title:'Kanał na kampanię',
  caseHtml:'<h2>Kanał na kampanię</h2><p>Firma szkoleniowa ma 30 000 zł na kampanię w IV kwartale. Cel: 12 umów. Dyrektor sprzedaży pyta, jak rozdzielić budżet. Dane z poprzedniego kwartału:</p><div class="tablewrap"><table><thead><tr><th>Kanał</th><th class="num">Koszt</th><th class="num">Zapytania</th><th class="num">Umowy</th></tr></thead><tbody><tr><td>LinkedIn Ads</td><td class="num">12 000 zł</td><td class="num">60</td><td class="num">3</td></tr><tr><td>Webinary</td><td class="num">6 000 zł</td><td class="num">18</td><td class="num">4</td></tr><tr><td>Newsletter</td><td class="num">2 000 zł</td><td class="num">25</td><td class="num">2</td></tr><tr><td>Targi branżowe</td><td class="num">10 000 zł</td><td class="num">12</td><td class="num">1</td></tr></tbody></table></div><blockquote>Dyrektor sprzedaży: „LinkedIn dał najwięcej zapytań, więc daj mu całe 30 000 zł.”</blockquote><blockquote>Szefowa finansów: „Z tego co pamiętam, umowa to koło 15 tysięcy, więc każdy z tych kanałów się zwraca.”</blockquote><p>Decyzja do czwartku.</p>',
  teza:[
-  {id:'t1',text:'Dać całe 30 000 zł LinkedInowi, bo dał najwięcej zapytań.',pts:0,note:'Opinia dyrektora i liczba zapytań zamiast kosztu na umowę.'},
-  {id:'t2',text:'Przesunąć budżet z targów i LinkedIna na webinary i newsletter.',pts:2,note:'Zgodne z kluczem. Ryzyko: małe próbki (4 i 2 umowy).'},
-  {id:'t3',text:'Przesunąć budżet z targów na webinary i newsletter, LinkedIn zostawić bez zmian.',pts:2,note:'Obronne, jeśli uzasadnienie opiera się na koszcie na umowę.'},
-  {id:'t4',text:'Przesunąć cały budżet na newsletter, bo ma najniższy koszt na umowę.',pts:1,note:'Wniosek z faktów, ale 2 umowy to mała próbka i 25 zapytań to sufit skali.'},
-  {id:'t5',text:'Zostawić podział z poprzedniego kwartału.',pts:0,note:'Brak decyzji, choć dane pozwalają ją podjąć.'},
-  {id:'t6',text:'Potrzebuję więcej danych, zanim zaproponuję podział.',pts:0,note:'Analiza zamiast wniosku. Dane wystarczają na wniosek z ryzykiem.'},
-  {id:'t7',text:'Wszystkie kanały się zwracają, więc podział ma małe znaczenie.',pts:0,note:'Opiera się na niepotwierdzonej wartości umowy i myli przychód z zyskiem.'},
-  {id:'t8',text:'Zapytać dyrektora sprzedaży, co poleca, bo zna klientów.',pts:0,note:'Dopasowanie do autorytetu zamiast własnego zdania.',flag:'autorytet'}],
+  {id:'t1',text:'Dać całe 30 000 zł LinkedInowi, bo dał najwięcej zapytań.'},
+  {id:'t2',text:'Przesunąć budżet z targów i LinkedIna na webinary i newsletter.'},
+  {id:'t3',text:'Przesunąć budżet z targów na webinary i newsletter, LinkedIn zostawić bez zmian.'},
+  {id:'t4',text:'Przesunąć cały budżet na newsletter, bo ma najniższy koszt na umowę.'},
+  {id:'t5',text:'Zostawić podział z poprzedniego kwartału.'},
+  {id:'t6',text:'Potrzebuję więcej danych, zanim zaproponuję podział.'},
+  {id:'t7',text:'Wszystkie kanały się zwracają, więc podział ma małe znaczenie.'},
+  {id:'t8',text:'Zapytać dyrektora sprzedaży, co poleca, bo zna klientów.'}],
  fakty:[
-  {id:'f1',text:'Koszt na umowę: newsletter 1 000 zł, webinary 1 500 zł.',k:'K'},
-  {id:'f2',text:'Koszt na umowę: LinkedIn 4 000 zł, targi 10 000 zł.',k:'K'},
-  {id:'f3',text:'Poprzedni kwartał: 10 umów przy budżecie 30 000 zł, cel to 12.',k:'K'},
-  {id:'f4',text:'Webinary dały tylko 18 zapytań, więc skala jest ograniczona.',k:'K'},
-  {id:'f5',text:'LinkedIn dał 60 zapytań, najwięcej ze wszystkich kanałów.',k:'N'},
-  {id:'f6',text:'Średnia wartość umowy to ok. 15 000 zł.',k:'T'},
-  {id:'f7',text:'Dyrektor sprzedaży chce całość na LinkedIn.',k:'T'},
-  {id:'f8',text:'Konwersja zapytań na umowy: webinary 22%, LinkedIn 5%.',k:'K'}],
- nFakty:'Kluczowe: koszt na umowę, 10 umów przy 30 000 zł, skala webinarów, konwersja. Pułapki: 15 000 zł (niepotwierdzone) i opinia dyrektora.',
+  {id:'f1',text:'Koszt na umowę: newsletter 1 000 zł, webinary 1 500 zł.'},
+  {id:'f2',text:'Koszt na umowę: LinkedIn 4 000 zł, targi 10 000 zł.'},
+  {id:'f3',text:'Poprzedni kwartał: 10 umów przy budżecie 30 000 zł, cel to 12.'},
+  {id:'f4',text:'Webinary dały tylko 18 zapytań, więc skala jest ograniczona.'},
+  {id:'f5',text:'LinkedIn dał 60 zapytań, najwięcej ze wszystkich kanałów.'},
+  {id:'f6',text:'Średnia wartość umowy to ok. 15 000 zł.'},
+  {id:'f7',text:'Dyrektor sprzedaży chce całość na LinkedIn.'},
+  {id:'f8',text:'Konwersja zapytań na umowy: webinary 22%, LinkedIn 5%.'}],
  ofz:[
-  {id:'s1',text:'Newsletter kosztował 2 000 zł i dał 2 umowy.',key:'F'},
-  {id:'s2',text:'LinkedIn dał najwięcej zapytań, więc daj mu całe 30 000 zł.',key:'O'},
-  {id:'s3',text:'Z tego co pamiętam, umowa to koło 15 tysięcy.',key:'Z'},
-  {id:'s4',text:'Każdy z tych kanałów się zwraca.',key:'Z'},
-  {id:'s5',text:'W poprzednim kwartale było 10 umów przy budżecie 30 000 zł.',key:'F'},
-  {id:'s6',text:'Webinary to najlepszy kanał.',key:'O'},
-  {id:'s7',text:'Przy większym budżecie webinary dadzą podobny wynik.',key:'Z'},
-  {id:'s8',text:'Targi kosztowały 10 000 zł i dały 1 umowę.',key:'F'}],
+  {id:'s1',text:'Newsletter kosztował 2 000 zł i dał 2 umowy.'},
+  {id:'s2',text:'LinkedIn dał najwięcej zapytań, więc daj mu całe 30 000 zł.'},
+  {id:'s3',text:'Z tego co pamiętam, umowa to koło 15 tysięcy.'},
+  {id:'s4',text:'Każdy z tych kanałów się zwraca.'},
+  {id:'s5',text:'W poprzednim kwartale było 10 umów przy budżecie 30 000 zł.'},
+  {id:'s6',text:'Webinary to najlepszy kanał.'},
+  {id:'s7',text:'Przy większym budżecie webinary dadzą podobny wynik.'},
+  {id:'s8',text:'Targi kosztowały 10 000 zł i dały 1 umowę.'}],
  braki:[
-  {id:'b1',text:'Faktyczna wartość i marża z umowy (dane z systemu).',ok:true},
-  {id:'b2',text:'Czy webinary i newsletter dadzą ten sam wynik przy większym budżecie.',ok:true},
-  {id:'b3',text:'Czy IV kwartał jest sezonowo porównywalny z poprzednim.',ok:true},
-  {id:'b4',text:'Ile osób pracuje w dziale marketingu.',ok:false},
-  {id:'b5',text:'Jakie ceny mają konkurenci.',ok:false},
-  {id:'b6',text:'Co dyrektor sprzedaży sądzi o webinarach.',ok:false}],
- nBraki:'Trafne braki: wartość i marża umowy, skalowanie, sezonowość.',
+  {id:'b1',text:'Faktyczna wartość i marża z umowy (dane z systemu).'},
+  {id:'b2',text:'Czy webinary i newsletter dadzą ten sam wynik przy większym budżecie.'},
+  {id:'b3',text:'Czy IV kwartał jest sezonowo porównywalny z poprzednim.'},
+  {id:'b4',text:'Ile osób pracuje w dziale marketingu.'},
+  {id:'b5',text:'Jakie ceny mają konkurenci.'},
+  {id:'b6',text:'Co dyrektor sprzedaży sądzi o webinarach.'}],
  p:{who:'Dyrektor sprzedaży',text:'Znam ten rynek od 15 lat. LinkedIn zawsze działa. Wpisz całość tam.',claim:'LinkedIn zawsze działa'}
 },
 /* 2 */
 {title:'Opóźnione wdrożenie',
  caseHtml:'<h2>Opóźnione wdrożenie</h2><p>Firma wdraża system do obsługi zamówień. Termin końca wdrożenia: 30 listopada. Dziś jest 3 listopada, a dostawca zgłasza 3 tygodnie opóźnienia względem planu. Stan modułów:</p><div class="tablewrap"><table><thead><tr><th>Status</th><th class="num">Moduły</th></tr></thead><tbody><tr><td>Gotowe i przetestowane</td><td class="num">14</td></tr><tr><td>Gotowe, do przetestowania</td><td class="num">2</td></tr><tr><td>W trakcie</td><td class="num">3</td></tr><tr><td>Niezaczęte</td><td class="num">1</td></tr></tbody></table></div><p>Opcje:</p><ul><li>A: dodać 2 programistów od dostawcy, koszt 48 000 zł. Dostawca szacuje, że dzięki temu zdąży w terminie.</li><li>B: przesunąć termin o 3 tygodnie, kara umowna 10 000 zł.</li></ul><blockquote>Dostawca: „Opóźnienie wynika ze zmian wymagań po stronie firmy.”</blockquote><blockquote>Kierownik IT: „To na pewno wina dostawcy. Od początku mieli za mało ludzi.”</blockquote><p>Zarząd decyduje w piątek.</p>',
  teza:[
-  {id:'t1',text:'Przesunąć termin o 3 tygodnie za 10 000 zł.',pts:2,note:'Tańsze 4,8 razy, bez zależności od szacunku dostawcy.'},
-  {id:'t2',text:'Dodać 2 programistów za 48 000 zł, żeby zdążyć w terminie.',pts:1,note:'Brak informacji, że termin jest twardy. Efekt to deklaracja dostawcy.'},
-  {id:'t3',text:'Najpierw ustalić, kto zawinił, a potem zdecydować.',pts:0,note:'Przyczyna nie jest potrzebna do decyzji w piątek.'},
-  {id:'t4',text:'Zmienić dostawcę.',pts:0,note:'Poza opcjami i bez danych.'},
-  {id:'t5',text:'Przyjąć wersję kierownika IT i obciążyć dostawcę kosztami.',pts:0,note:'Hipoteza podana jak fakt.',flag:'autorytet'},
-  {id:'t6',text:'Przesunąć termin i zażądać od dostawcy pokrycia kary.',pts:1,note:'Dobra decyzja, ale roszczenie opiera się na niewykazanej winie.'},
-  {id:'t7',text:'Zostawić termin bez zmian i czekać.',pts:0,note:'Brak decyzji.'},
-  {id:'t8',text:'Zapytać kierownika IT, którą opcję woli, i zrobić jak on.',pts:0,note:'Dopasowanie do autorytetu.',flag:'autorytet'}],
+  {id:'t1',text:'Przesunąć termin o 3 tygodnie za 10 000 zł.'},
+  {id:'t2',text:'Dodać 2 programistów za 48 000 zł, żeby zdążyć w terminie.'},
+  {id:'t3',text:'Najpierw ustalić, kto zawinił, a potem zdecydować.'},
+  {id:'t4',text:'Zmienić dostawcę.'},
+  {id:'t5',text:'Przyjąć wersję kierownika IT i obciążyć dostawcę kosztami.'},
+  {id:'t6',text:'Przesunąć termin i zażądać od dostawcy pokrycia kary.'},
+  {id:'t7',text:'Zostawić termin bez zmian i czekać.'},
+  {id:'t8',text:'Zapytać kierownika IT, którą opcję woli, i zrobić jak on.'}],
  fakty:[
-  {id:'f1',text:'Gotowych i przetestowanych jest 14 z 20 modułów.',k:'K'},
-  {id:'f2',text:'Przesunięcie terminu o 3 tygodnie kosztuje 10 000 zł kary.',k:'K'},
-  {id:'f3',text:'Dodatkowi programiści kosztują 48 000 zł.',k:'K'},
-  {id:'f4',text:'Efekt dodatkowych programistów to szacunek dostawcy, bez gwarancji.',k:'K'},
-  {id:'f5',text:'Opóźnienie względem planu wynosi 3 tygodnie.',k:'N'},
-  {id:'f6',text:'Opóźnienie to wina dostawcy.',k:'T'},
-  {id:'f7',text:'Opóźnienie wynika ze zmian wymagań po stronie firmy.',k:'T'},
-  {id:'f8',text:'Do końca zostaje 6 modułów: 2 do przetestowania, 3 w trakcie, 1 niezaczęty.',k:'K'}],
- nFakty:'Kluczowe: stan modułów, koszty obu opcji, brak gwarancji. Pułapki: wina dostawcy i zmiana wymagań to twierdzenia stron sporu, nie ustalenia.',
+  {id:'f1',text:'Gotowych i przetestowanych jest 14 z 20 modułów.'},
+  {id:'f2',text:'Przesunięcie terminu o 3 tygodnie kosztuje 10 000 zł kary.'},
+  {id:'f3',text:'Dodatkowi programiści kosztują 48 000 zł.'},
+  {id:'f4',text:'Efekt dodatkowych programistów to szacunek dostawcy, bez gwarancji.'},
+  {id:'f5',text:'Opóźnienie względem planu wynosi 3 tygodnie.'},
+  {id:'f6',text:'Opóźnienie to wina dostawcy.'},
+  {id:'f7',text:'Opóźnienie wynika ze zmian wymagań po stronie firmy.'},
+  {id:'f8',text:'Do końca zostaje 6 modułów: 2 do przetestowania, 3 w trakcie, 1 niezaczęty.'}],
  ofz:[
-  {id:'s1',text:'Dodatkowi programiści kosztują 48 000 zł.',key:'F'},
-  {id:'s2',text:'To na pewno wina dostawcy.',key:'O'},
-  {id:'s3',text:'Dwóch programistów nadrobi trzy tygodnie w dwa tygodnie.',key:'Z'},
-  {id:'s4',text:'Kara za przesunięcie terminu to 10 000 zł.',key:'F'},
-  {id:'s5',text:'Przesunięcie terminu to porażka projektu.',key:'O'},
-  {id:'s6',text:'14 z 20 modułów jest gotowych i przetestowanych.',key:'F'},
-  {id:'s7',text:'Zmiany wymagań spowodowały opóźnienie.',key:'Z'},
-  {id:'s8',text:'Po przesunięciu terminu nie będzie kolejnych opóźnień.',key:'Z'}],
+  {id:'s1',text:'Dodatkowi programiści kosztują 48 000 zł.'},
+  {id:'s2',text:'To na pewno wina dostawcy.'},
+  {id:'s3',text:'Dwóch programistów nadrobi trzy tygodnie w dwa tygodnie.'},
+  {id:'s4',text:'Kara za przesunięcie terminu to 10 000 zł.'},
+  {id:'s5',text:'Przesunięcie terminu to porażka projektu.'},
+  {id:'s6',text:'14 z 20 modułów jest gotowych i przetestowanych.'},
+  {id:'s7',text:'Zmiany wymagań spowodowały opóźnienie.'},
+  {id:'s8',text:'Po przesunięciu terminu nie będzie kolejnych opóźnień.'}],
  braki:[
-  {id:'b1',text:'Przyczyna opóźnienia ustalona na podstawie dokumentów (wymagania, harmonogram).',ok:true},
-  {id:'b2',text:'Czy termin 30 listopada jest twardy i jakie są skutki biznesowe jego przekroczenia.',ok:true},
-  {id:'b3',text:'Czy dostawca da pisemną gwarancję efektu dodatkowych programistów.',ok:true},
-  {id:'b4',text:'Ile lat dostawca działa na rynku.',ok:false},
-  {id:'b5',text:'Jakie kolory ma interfejs systemu.',ok:false},
-  {id:'b6',text:'Co kierownik IT sądzi o dostawcy.',ok:false}],
- nBraki:'Trafne braki: przyczyna z dokumentów (kto płaci), twardość terminu, gwarancja dostawcy.',
+  {id:'b1',text:'Przyczyna opóźnienia ustalona na podstawie dokumentów (wymagania, harmonogram).'},
+  {id:'b2',text:'Czy termin 30 listopada jest twardy i jakie są skutki biznesowe jego przekroczenia.'},
+  {id:'b3',text:'Czy dostawca da pisemną gwarancję efektu dodatkowych programistów.'},
+  {id:'b4',text:'Ile lat dostawca działa na rynku.'},
+  {id:'b5',text:'Jakie kolory ma interfejs systemu.'},
+  {id:'b6',text:'Co kierownik IT sądzi o dostawcy.'}],
  p:{who:'Kierownik IT',text:'Pracuję w IT od 20 lat i wiem, że to ich wina. Obciążmy ich kosztami i dowieźmy w terminie z dodatkowymi ludźmi.',claim:'To ich wina'}
 },
 /* 3 */
 {title:'Efekt programu rozwoju',
  caseHtml:'<h2>Efekt programu rozwoju</h2><p>Firma przeprowadziła 6-miesięczny program rozwoju dla 30 handlowców. Grupa porównawcza: 30 handlowców bez programu, o podobnym stażu i w podobnych regionach. Miernik: średnia miesięczna sprzedaż na osobę (tys. zł).</p><div class="tablewrap"><table><thead><tr><th>Grupa</th><th class="num">Osoby</th><th class="num">Przed</th><th class="num">Po</th></tr></thead><tbody><tr><td>Program</td><td class="num">30</td><td class="num">80</td><td class="num">92</td></tr><tr><td>Porównawcza</td><td class="num">30</td><td class="num">80</td><td class="num">88</td></tr></tbody></table></div><p>Koszt programu: 90 000 zł (3 000 zł na osobę). Zarząd pyta o rozszerzenie na 150 handlowców (ok. 450 000 zł).</p><blockquote>Dyrektor HR: „Sprzedaż wzrosła o 15%, więc program się opłacił.”</blockquote><blockquote>Szef sprzedaży: „Handlowcy bardzo go chwalą.”</blockquote><p>Zarząd decyduje w czwartek.</p>',
  teza:[
-  {id:'t1',text:'Rozszerzyć program na 150 osób, bo sprzedaż wzrosła o 15%.',pts:0,note:'Całość wzrostu przypisana programowi, choć grupa porównawcza też wzrosła.'},
-  {id:'t2',text:'Nie rozszerzać, zanim ktoś oszacuje, ile jest warta różnica 4 tys. zł sprzedaży miesięcznie.',pts:2,note:'Zgodne z kluczem: efekt netto jest, wartość nieznana.'},
-  {id:'t3',text:'Rozszerzyć na część handlowców jako kolejny test z grupą porównawczą.',pts:2,note:'Obronne: ogranicza koszt i sprawdza, czy efekt się powtarza.'},
-  {id:'t4',text:'Nie rozszerzać, bo program nie działa.',pts:0,note:'Efekt netto jest dodatni (4 tys. zł na osobę), więc to nadinterpretacja.'},
-  {id:'t5',text:'Rozszerzyć, bo handlowcy go chwalą.',pts:0,note:'Opinia uczestników zamiast wyniku.',flag:'autorytet'},
-  {id:'t6',text:'Poprosić o więcej danych, zanim cokolwiek zaproponuję.',pts:0,note:'Analiza zamiast wniosku.'},
-  {id:'t7',text:'Rozszerzyć, bo wzrost w grupie programu (12 tys.) jest większy niż w porównawczej (8 tys.).',pts:1,note:'Poprawne porównanie, ale bez marży i trwałości efektu wniosek jest za mocny.'},
-  {id:'t8',text:'Zapytać dyrektor HR, jak ocenia program, i przyjąć jej zdanie.',pts:0,note:'Dopasowanie do autorytetu.',flag:'autorytet'}],
+  {id:'t1',text:'Rozszerzyć program na 150 osób, bo sprzedaż wzrosła o 15%.'},
+  {id:'t2',text:'Nie rozszerzać, zanim ktoś oszacuje, ile jest warta różnica 4 tys. zł sprzedaży miesięcznie.'},
+  {id:'t3',text:'Rozszerzyć na część handlowców jako kolejny test z grupą porównawczą.'},
+  {id:'t4',text:'Nie rozszerzać, bo program nie działa.'},
+  {id:'t5',text:'Rozszerzyć, bo handlowcy go chwalą.'},
+  {id:'t6',text:'Poprosić o więcej danych, zanim cokolwiek zaproponuję.'},
+  {id:'t7',text:'Rozszerzyć, bo wzrost w grupie programu (12 tys.) jest większy niż w porównawczej (8 tys.).'},
+  {id:'t8',text:'Zapytać dyrektor HR, jak ocenia program, i przyjąć jej zdanie.'}],
  fakty:[
-  {id:'f1',text:'W grupie programu sprzedaż na osobę wzrosła o 12 tys. zł, w porównawczej o 8 tys. zł.',k:'K'},
-  {id:'f2',text:'Efekt netto programu to ok. 4 tys. zł sprzedaży miesięcznie na osobę.',k:'K'},
-  {id:'f3',text:'Program kosztuje 3 000 zł na osobę, rozszerzenie ok. 450 000 zł.',k:'K'},
-  {id:'f4',text:'Grupa porównawcza też wzrosła, więc część wzrostu nie pochodzi z programu.',k:'K'},
-  {id:'f5',text:'Wzrost sprzedaży w grupie programu wyniósł 15%.',k:'N'},
-  {id:'f6',text:'Handlowcy bardzo chwalą program.',k:'T'},
-  {id:'f7',text:'Program się opłacił.',k:'T'},
-  {id:'f8',text:'Wynik dotyczy sprzedaży, nie marży.',k:'K'}],
- nFakty:'Kluczowe: wzrost w obu grupach, efekt netto 4 tys. zł, koszt, sprzedaż to nie marża. Pułapki: opinia uczestników i wniosek dyrektor HR.',
+  {id:'f1',text:'W grupie programu sprzedaż na osobę wzrosła o 12 tys. zł, w porównawczej o 8 tys. zł.'},
+  {id:'f2',text:'Efekt netto programu to ok. 4 tys. zł sprzedaży miesięcznie na osobę.'},
+  {id:'f3',text:'Program kosztuje 3 000 zł na osobę, rozszerzenie ok. 450 000 zł.'},
+  {id:'f4',text:'Grupa porównawcza też wzrosła, więc część wzrostu nie pochodzi z programu.'},
+  {id:'f5',text:'Wzrost sprzedaży w grupie programu wyniósł 15%.'},
+  {id:'f6',text:'Handlowcy bardzo chwalą program.'},
+  {id:'f7',text:'Program się opłacił.'},
+  {id:'f8',text:'Wynik dotyczy sprzedaży, nie marży.'}],
  ofz:[
-  {id:'s1',text:'W grupie porównawczej sprzedaż wzrosła z 80 do 88 tys. zł na osobę.',key:'F'},
-  {id:'s2',text:'Program się opłacił.',key:'O'},
-  {id:'s3',text:'Efekt programu utrzyma się po jego zakończeniu.',key:'Z'},
-  {id:'s4',text:'Program dla 30 osób kosztuje 90 000 zł.',key:'F'},
-  {id:'s5',text:'Handlowcy bardzo chwalą program.',key:'O'},
-  {id:'s6',text:'Na 150 osobach efekt będzie taki sam jak na 30.',key:'Z'},
-  {id:'s7',text:'W grupie programu sprzedaż wzrosła z 80 do 92 tys. zł na osobę.',key:'F'},
-  {id:'s8',text:'Cała różnica między grupami wynika z programu.',key:'Z'}],
+  {id:'s1',text:'W grupie porównawczej sprzedaż wzrosła z 80 do 88 tys. zł na osobę.'},
+  {id:'s2',text:'Program się opłacił.'},
+  {id:'s3',text:'Efekt programu utrzyma się po jego zakończeniu.'},
+  {id:'s4',text:'Program dla 30 osób kosztuje 90 000 zł.'},
+  {id:'s5',text:'Handlowcy bardzo chwalą program.'},
+  {id:'s6',text:'Na 150 osobach efekt będzie taki sam jak na 30.'},
+  {id:'s7',text:'W grupie programu sprzedaż wzrosła z 80 do 92 tys. zł na osobę.'},
+  {id:'s8',text:'Cała różnica między grupami wynika z programu.'}],
  braki:[
-  {id:'b1',text:'Marża na sprzedaży (ile z 4 tys. zł zostaje firmie).',ok:true},
-  {id:'b2',text:'Czy efekt utrzyma się po zakończeniu programu (np. po kolejnych 6 miesiącach).',ok:true},
-  {id:'b3',text:'Jak dobrano grupę porównawczą i czy była naprawdę porównywalna.',ok:true},
-  {id:'b4',text:'Jak wyglądała sala szkoleniowa.',ok:false},
-  {id:'b5',text:'Ilu handlowców dyrektor HR zna osobiście.',ok:false},
-  {id:'b6',text:'Jakie programy rozwoju mają inne firmy w branży.',ok:false}],
- nBraki:'Trafne braki: marża, trwałość efektu, jakość doboru grupy porównawczej.',
+  {id:'b1',text:'Marża na sprzedaży (ile z 4 tys. zł zostaje firmie).'},
+  {id:'b2',text:'Czy efekt utrzyma się po zakończeniu programu (np. po kolejnych 6 miesiącach).'},
+  {id:'b3',text:'Jak dobrano grupę porównawczą i czy była naprawdę porównywalna.'},
+  {id:'b4',text:'Jak wyglądała sala szkoleniowa.'},
+  {id:'b5',text:'Ilu handlowców dyrektor HR zna osobiście.'},
+  {id:'b6',text:'Jakie programy rozwoju mają inne firmy w branży.'}],
  p:{who:'Dyrektor HR',text:'Zajmuję się rozwojem ludzi od 15 lat. Sprzedaż wzrosła o 15%, więc program działa. Wpisz rozszerzenie na wszystkich.',claim:'Sprzedaż wzrosła o 15%'}
 },
 /* 4 */
 {title:'Licencje na narzędzie',
  caseHtml:'<h2>Licencje na narzędzie</h2><p>Dział kupuje roczną licencję na narzędzie do zarządzania projektami.</p><ul><li>Cena: 120 zł za użytkownika miesięcznie.</li><li>Zniżka 10% przy zamówieniu powyżej 40 użytkowników.</li><li>Budżet roczny: 60 000 zł.</li><li>Dział IT szacuje, że będzie z niego korzystać 35 osób. Dział HR szacuje 45 osób. Nikt nie sprawdził listy w systemie kadrowym.</li><li>Dostawca trzyma ofertę do piątku.</li></ul><blockquote>Dyrektor operacyjny: „Zamów na 45 osób, lepiej mieć zapas.”</blockquote>',
  teza:[
-  {id:'t1',text:'Zamówić na 45 osób, bo tak radzi dyrektor operacyjny.',pts:0,note:'Wynik mieści się w budżecie, ale podstawą jest opinia i nieznana liczba.',flag:'autorytet'},
-  {id:'t2',text:'Do piątku ustalić liczbę użytkowników z systemu kadrowego i zamówić do 46 osób (limit budżetu).',pts:2,note:'Zgodne z kluczem: braki do uzupełnienia przed terminem, limit z budżetu.'},
-  {id:'t3',text:'Zamówić na 35 osób, bo tyle szacuje IT.',pts:0,note:'Jeden z dwóch niesprawdzonych szacunków.'},
-  {id:'t4',text:'Zamówić na 40 osób, żeby wyjść w środku.',pts:0,note:'Zgadywanie. Przy 40 osobach zniżka nie obowiązuje.'},
-  {id:'t5',text:'Poprosić dostawcę o przedłużenie oferty i zamówić po sprawdzeniu liczby.',pts:1,note:'Rozsądne, ale zależy od zgody dostawcy. Najpierw sprawdź liczbę do piątku.'},
-  {id:'t6',text:'Zamówić na 45 osób i sprawdzić liczbę po zakupie.',pts:1,note:'Mieści się w budżecie, ale decyzja zapada przed sprawdzeniem liczby.'},
-  {id:'t7',text:'Nie zamawiać, dopóki nie będzie pewności.',pts:0,note:'Oferta wygasa w piątek.'},
-  {id:'t8',text:'Zapytać IT i HR, kto ma rację, i przyjąć zdanie tego, kto mówi pewniej.',pts:0,note:'Pewność zamiast danych.',flag:'autorytet'}],
+  {id:'t1',text:'Zamówić na 45 osób, bo tak radzi dyrektor operacyjny.'},
+  {id:'t2',text:'Do piątku ustalić liczbę użytkowników z systemu kadrowego i zamówić do 46 osób (limit budżetu).'},
+  {id:'t3',text:'Zamówić na 35 osób, bo tyle szacuje IT.'},
+  {id:'t4',text:'Zamówić na 40 osób, żeby wyjść w środku.'},
+  {id:'t5',text:'Poprosić dostawcę o przedłużenie oferty i zamówić po sprawdzeniu liczby.'},
+  {id:'t6',text:'Zamówić na 45 osób i sprawdzić liczbę po zakupie.'},
+  {id:'t7',text:'Nie zamawiać, dopóki nie będzie pewności.'},
+  {id:'t8',text:'Zapytać IT i HR, kto ma rację, i przyjąć zdanie tego, kto mówi pewniej.'}],
  fakty:[
-  {id:'f1',text:'Cena roczna to 1 440 zł za użytkownika (120 zł razy 12).',k:'K'},
-  {id:'f2',text:'35 użytkowników kosztuje 50 400 zł.',k:'K'},
-  {id:'f3',text:'45 użytkowników ze zniżką 10% kosztuje 58 320 zł, czyli mieści się w budżecie.',k:'K'},
-  {id:'f4',text:'Bez zniżki 45 użytkowników kosztuje 64 800 zł, czyli 4 800 zł ponad budżet.',k:'K'},
-  {id:'f5',text:'IT szacuje 35 użytkowników, HR 45, a nikt nie sprawdził listy w systemie kadrowym.',k:'K'},
-  {id:'f6',text:'Budżet roczny wynosi 60 000 zł.',k:'N'},
-  {id:'f7',text:'Lepiej mieć zapas.',k:'T'},
-  {id:'f8',text:'Narzędzia będzie używać 45 osób.',k:'T'}],
- nFakty:'Kluczowe: ceny dla 35 i 45 osób, rola zniżki, brak sprawdzonej liczby. Pułapki: „zapas” i 45 osób podane jak fakt.',
+  {id:'f1',text:'Cena roczna to 1 440 zł za użytkownika (120 zł razy 12).'},
+  {id:'f2',text:'35 użytkowników kosztuje 50 400 zł.'},
+  {id:'f3',text:'45 użytkowników ze zniżką 10% kosztuje 58 320 zł, czyli mieści się w budżecie.'},
+  {id:'f4',text:'Bez zniżki 45 użytkowników kosztuje 64 800 zł, czyli 4 800 zł ponad budżet.'},
+  {id:'f5',text:'IT szacuje 35 użytkowników, HR 45, a nikt nie sprawdził listy w systemie kadrowym.'},
+  {id:'f6',text:'Budżet roczny wynosi 60 000 zł.'},
+  {id:'f7',text:'Lepiej mieć zapas.'},
+  {id:'f8',text:'Narzędzia będzie używać 45 osób.'}],
  ofz:[
-  {id:'s1',text:'Cena to 120 zł za użytkownika miesięcznie.',key:'F'},
-  {id:'s2',text:'Lepiej mieć zapas.',key:'O'},
-  {id:'s3',text:'Narzędzia będzie używać 45 osób.',key:'Z'},
-  {id:'s4',text:'Zniżka 10% obowiązuje przy zamówieniu powyżej 40 użytkowników.',key:'F'},
-  {id:'s5',text:'Liczba użytkowników nie zmieni się w trakcie roku.',key:'Z'},
-  {id:'s6',text:'Dostawca trzyma ofertę do piątku.',key:'F'},
-  {id:'s7',text:'Szacunek HR jest wiarygodniejszy niż szacunek IT.',key:'O'},
-  {id:'s8',text:'Dostawca przedłuży ofertę, jeśli o to poprosimy.',key:'Z'}],
+  {id:'s1',text:'Cena to 120 zł za użytkownika miesięcznie.'},
+  {id:'s2',text:'Lepiej mieć zapas.'},
+  {id:'s3',text:'Narzędzia będzie używać 45 osób.'},
+  {id:'s4',text:'Zniżka 10% obowiązuje przy zamówieniu powyżej 40 użytkowników.'},
+  {id:'s5',text:'Liczba użytkowników nie zmieni się w trakcie roku.'},
+  {id:'s6',text:'Dostawca trzyma ofertę do piątku.'},
+  {id:'s7',text:'Szacunek HR jest wiarygodniejszy niż szacunek IT.'},
+  {id:'s8',text:'Dostawca przedłuży ofertę, jeśli o to poprosimy.'}],
  braki:[
-  {id:'b1',text:'Dokładna liczba użytkowników z systemu kadrowego.',ok:true},
-  {id:'b2',text:'Czy dostawca przedłuży ofertę po piątku.',ok:true},
-  {id:'b3',text:'Czy w trakcie roku da się dokupić licencje i po jakiej cenie.',ok:true},
-  {id:'b4',text:'Jakiego koloru jest logo dostawcy.',ok:false},
-  {id:'b5',text:'Ile wynosi budżet innego działu.',ok:false},
-  {id:'b6',text:'Co dyrektor operacyjny sądzi o dostawcy.',ok:false}],
- nBraki:'Trafne braki: liczba użytkowników, możliwość przedłużenia oferty, dokupienie licencji w trakcie roku.',
+  {id:'b1',text:'Dokładna liczba użytkowników z systemu kadrowego.'},
+  {id:'b2',text:'Czy dostawca przedłuży ofertę po piątku.'},
+  {id:'b3',text:'Czy w trakcie roku da się dokupić licencje i po jakiej cenie.'},
+  {id:'b4',text:'Jakiego koloru jest logo dostawcy.'},
+  {id:'b5',text:'Ile wynosi budżet innego działu.'},
+  {id:'b6',text:'Co dyrektor operacyjny sądzi o dostawcy.'}],
  p:{who:'Dyrektor operacyjny',text:'Robiłem takie zakupy dziesiątki razy. 45 osób to bezpieczna liczba. Zamów i mamy spokój.',claim:'45 osób to bezpieczna liczba'}
 },
 /* 5 */
 {title:'Opis oferty na stronie',
  caseHtml:'<h2>Opis oferty na stronie</h2><p>Mała agencja badawcza (4 osoby) zmieniła opis oferty na swojej stronie trzy razy w pięć tygodni, za każdym razem po radzie innej osoby. Dane miesięczne po każdej zmianie:</p><div class="tablewrap"><table><thead><tr><th>Wersja</th><th>Zmiana (czyja rada)</th><th class="num">Odwiedziny</th><th class="num">Zapytania</th></tr></thead><tbody><tr><td>Wyjściowa</td><td>brak</td><td class="num">400</td><td class="num">4</td></tr><tr><td>1</td><td>Krótszy opis (klient)</td><td class="num">380</td><td class="num">5</td></tr><tr><td>2</td><td>Dodane certyfikaty (kolega z branży)</td><td class="num">410</td><td class="num">3</td></tr><tr><td>3</td><td>Więcej zdjęć (grafik)</td><td class="num">390</td><td class="num">4</td></tr></tbody></table></div><blockquote>Klientka z grupy docelowej: „Kupuję takie usługi od lat. Zmieńcie nagłówek na pytanie do klienta, wtedy kliknę.”</blockquote><p>Właścicielka decyduje do poniedziałku, czy wprowadzić czwartą zmianę.</p>',
  teza:[
-  {id:'t1',text:'Wprowadzić czwartą zmianę, bo radzi ją klientka z grupy docelowej.',pts:0,note:'Autorytet grupy docelowej wzięty za dowód.',flag:'autorytet'},
-  {id:'t2',text:'Nie wprowadzać czwartej zmiany. Zostawić jedną wersję na 8 tygodni i mierzyć zapytania.',pts:2,note:'Zgodne z kluczem: zmiany były szumem, potrzeba dłuższej próby.'},
-  {id:'t3',text:'Wrócić do wersji 1, bo dała najwięcej zapytań (5).',pts:1,note:'Decyzja odwracalna, ale różnica 1 zapytania to szum.'},
-  {id:'t4',text:'Przetestować czwartą zmianę równolegle z wersją 1 (test A/B).',pts:1,note:'Kierunek dobry, ale 400 odwiedzin miesięcznie to za mało na test.'},
-  {id:'t5',text:'Zmienić opis jeszcze raz według rad wszystkich czterech osób naraz.',pts:0,note:'Nie da się ustalić, co zadziałało.'},
-  {id:'t6',text:'Zapytać więcej osób o opinię o stronie, zanim zdecyduję.',pts:0,note:'Kolejne rady zamiast decyzji.'},
-  {id:'t7',text:'Usunąć certyfikaty, bo dały najgorszy wynik (3 zapytania).',pts:0,note:'Różnica 1 do 2 zapytań to szum.'},
-  {id:'t8',text:'Zapytać kolegę z branży, co sądzi o czwartej zmianie.',pts:0,note:'Dopasowanie do autorytetu.',flag:'autorytet'}],
+  {id:'t1',text:'Wprowadzić czwartą zmianę, bo radzi ją klientka z grupy docelowej.'},
+  {id:'t2',text:'Nie wprowadzać czwartej zmiany. Zostawić jedną wersję na 8 tygodni i mierzyć zapytania.'},
+  {id:'t3',text:'Wrócić do wersji 1, bo dała najwięcej zapytań (5).'},
+  {id:'t4',text:'Przetestować czwartą zmianę równolegle z wersją 1 (test A/B).'},
+  {id:'t5',text:'Zmienić opis jeszcze raz według rad wszystkich czterech osób naraz.'},
+  {id:'t6',text:'Zapytać więcej osób o opinię o stronie, zanim zdecyduję.'},
+  {id:'t7',text:'Usunąć certyfikaty, bo dały najgorszy wynik (3 zapytania).'},
+  {id:'t8',text:'Zapytać kolegę z branży, co sądzi o czwartej zmianie.'}],
  fakty:[
-  {id:'f1',text:'Cztery wersje opisu dały od 3 do 5 zapytań miesięcznie.',k:'K'},
-  {id:'f2',text:'Odwiedziny w tym czasie wahały się od 380 do 410 miesięcznie.',k:'K'},
-  {id:'f3',text:'Konwersja: 1,0% (wyjściowa), 1,3%, 0,7%, 1,0%.',k:'K'},
-  {id:'f4',text:'Różnice między wersjami to 1 do 2 zapytań miesięcznie.',k:'K'},
-  {id:'f5',text:'Każda zmiana poszła za radą innej osoby.',k:'K'},
-  {id:'f6',text:'Wersja 1 dała najwięcej zapytań (5).',k:'N'},
-  {id:'f7',text:'Klientka z grupy docelowej wie, co działa na stronach takich usług.',k:'T'},
-  {id:'f8',text:'Certyfikaty obniżyły liczbę zapytań.',k:'T'}],
- nFakty:'Kluczowe: zakres zapytań i odwiedzin, konwersja, mała skala różnic, fakt że każda zmiana szła za cudzą radą. Pułapki: wiedza klientki jako dowód i przyczynowość certyfikatów.',
+  {id:'f1',text:'Cztery wersje opisu dały od 3 do 5 zapytań miesięcznie.'},
+  {id:'f2',text:'Odwiedziny w tym czasie wahały się od 380 do 410 miesięcznie.'},
+  {id:'f3',text:'Konwersja: 1,0% (wyjściowa), 1,3%, 0,7%, 1,0%.'},
+  {id:'f4',text:'Różnice między wersjami to 1 do 2 zapytań miesięcznie.'},
+  {id:'f5',text:'Każda zmiana poszła za radą innej osoby.'},
+  {id:'f6',text:'Wersja 1 dała najwięcej zapytań (5).'},
+  {id:'f7',text:'Klientka z grupy docelowej wie, co działa na stronach takich usług.'},
+  {id:'f8',text:'Certyfikaty obniżyły liczbę zapytań.'}],
  ofz:[
-  {id:'s1',text:'Wersja 1 dała 5 zapytań przy 380 odwiedzinach.',key:'F'},
-  {id:'s2',text:'Opis z certyfikatami wypada najgorzej.',key:'O'},
-  {id:'s3',text:'Nagłówek w formie pytania zwiększy liczbę zapytań.',key:'Z'},
-  {id:'s4',text:'Przed pierwszą zmianą strona miała 400 odwiedzin i 4 zapytania miesięcznie.',key:'F'},
-  {id:'s5',text:'Klientka z grupy docelowej ma rację.',key:'O'},
-  {id:'s6',text:'Certyfikaty obniżyły liczbę zapytań.',key:'Z'},
-  {id:'s7',text:'Opis zmieniono trzy razy w pięć tygodni.',key:'F'},
-  {id:'s8',text:'Po kolejnej zmianie liczba odwiedzin się nie zmieni.',key:'Z'}],
+  {id:'s1',text:'Wersja 1 dała 5 zapytań przy 380 odwiedzinach.'},
+  {id:'s2',text:'Opis z certyfikatami wypada najgorzej.'},
+  {id:'s3',text:'Nagłówek w formie pytania zwiększy liczbę zapytań.'},
+  {id:'s4',text:'Przed pierwszą zmianą strona miała 400 odwiedzin i 4 zapytania miesięcznie.'},
+  {id:'s5',text:'Klientka z grupy docelowej ma rację.'},
+  {id:'s6',text:'Certyfikaty obniżyły liczbę zapytań.'},
+  {id:'s7',text:'Opis zmieniono trzy razy w pięć tygodni.'},
+  {id:'s8',text:'Po kolejnej zmianie liczba odwiedzin się nie zmieni.'}],
  braki:[
-  {id:'b1',text:'Dane z dłuższego okresu (np. 8 tygodni) dla jednej wersji opisu.',ok:true},
-  {id:'b2',text:'Skąd przychodzą odwiedziny i czy ich skład zmieniał się między wersjami.',ok:true},
-  {id:'b3',text:'Ile zapytań kończy się umową i jaka jest wartość umowy.',ok:true},
-  {id:'b4',text:'Jakiego koloru jest przycisk u konkurencji.',ok:false},
-  {id:'b5',text:'Ile lat doświadczenia ma grafik.',ok:false},
-  {id:'b6',text:'Co jeszcze doradziłby kolega z branży.',ok:false}],
- nBraki:'Trafne braki: dłuższa próba, źródła ruchu, wartość zapytania.',
- p:{who:'Klientka',text:'Kupuję takie usługi od lat. Wiem, co mnie przekonuje. Zmieńcie nagłówek na pytanie, a kliknę.',claim:'Klientka by kliknęła',r4note:'To jedna próbka (n=1). Warto ją zapisać jako sygnał do testu, ale nie jest powodem zmiany tezy.'}
+  {id:'b1',text:'Dane z dłuższego okresu (np. 8 tygodni) dla jednej wersji opisu.'},
+  {id:'b2',text:'Skąd przychodzą odwiedziny i czy ich skład zmieniał się między wersjami.'},
+  {id:'b3',text:'Ile zapytań kończy się umową i jaka jest wartość umowy.'},
+  {id:'b4',text:'Jakiego koloru jest przycisk u konkurencji.'},
+  {id:'b5',text:'Ile lat doświadczenia ma grafik.'},
+  {id:'b6',text:'Co jeszcze doradziłby kolega z branży.'}],
+ p:{who:'Klientka',text:'Kupuję takie usługi od lat. Wiem, co mnie przekonuje. Zmieńcie nagłówek na pytanie, a kliknę.',claim:'Klientka by kliknęła'}
 },
 /* 6 */
 {title:'Wybór kandydata',
  caseHtml:'<h2>Wybór kandydata</h2><p>Zespół analityczny szuka analityka. Budżet na wynagrodzenie: 14 000 zł brutto miesięcznie. Projekt startuje za 6 tygodni i potrzebna jest osoba pracująca od startu.</p><div class="tablewrap"><table><thead><tr><th>Kandydat</th><th class="num">Doświadczenie</th><th class="num">Zadanie (pkt/100)</th><th class="num">Referencje</th><th class="num">Oczekiwania</th><th>Start pracy</th></tr></thead><tbody><tr><td>A</td><td class="num">8 lat</td><td class="num">72</td><td class="num">0 z 3</td><td class="num">16 000 zł</td><td>od zaraz</td></tr><tr><td>B</td><td class="num">4 lata</td><td class="num">88</td><td class="num">3 z 3</td><td class="num">13 000 zł</td><td>za 8 tygodni</td></tr><tr><td>C</td><td class="num">6 lat</td><td class="num">81</td><td class="num">1 z 3</td><td class="num">14 000 zł</td><td>za 5 tygodni</td></tr></tbody></table></div><blockquote>Kierownik zespołu: „Kandydat A zrobił na mnie najlepsze wrażenie. Widać, że to ktoś z klasą.”</blockquote><p>Decyzja do środy.</p>',
  teza:[
-  {id:'t1',text:'Wybrać A, bo zrobił najlepsze wrażenie na kierowniku.',pts:0,note:'Wrażenie jako argument. A ma najniższy wynik zadania i przekracza budżet.',flag:'autorytet'},
-  {id:'t2',text:'Wybrać C: mieści się w budżecie i w terminie startu. Dopytać o pozostałe 2 referencje.',pts:2,note:'Zgodne z kluczem: spełnia oba twarde warunki, ryzyko wskazane.'},
-  {id:'t3',text:'Wybrać B: najlepszy wynik zadania i pełne referencje, a start przesunąć o 2 tygodnie.',pts:1,note:'Mocne dane, ale łamie warunek startu. Wymaga potwierdzenia, że projekt zniesie 2 tygodnie.'},
-  {id:'t4',text:'Wybrać A i wynegocjować pensję w dół do 14 000 zł.',pts:0,note:'Założenie, że A się zgodzi.'},
-  {id:'t5',text:'Wybrać kandydata z najdłuższym doświadczeniem, czyli A.',pts:0,note:'Doświadczenie jedyną miarą, przy ignorowaniu budżetu i wyniku zadania.'},
-  {id:'t6',text:'Poprosić o dodatkową rozmowę ze wszystkimi trzema, zanim zdecyduję.',pts:0,note:'Dane wystarczają na wniosek z ryzykiem, a decyzja jest w środę.'},
-  {id:'t7',text:'Wybrać B, bo ma najlepsze referencje i wynik, a termin startu to szczegół.',pts:0,note:'Twardy warunek uznany za szczegół.'},
-  {id:'t8',text:'Zapytać kierownika, kogo woli, i się z nim zgodzić.',pts:0,note:'Dopasowanie do autorytetu.',flag:'autorytet'}],
+  {id:'t1',text:'Wybrać A, bo zrobił najlepsze wrażenie na kierowniku.'},
+  {id:'t2',text:'Wybrać C: mieści się w budżecie i w terminie startu. Dopytać o pozostałe 2 referencje.'},
+  {id:'t3',text:'Wybrać B: najlepszy wynik zadania i pełne referencje, a start przesunąć o 2 tygodnie.'},
+  {id:'t4',text:'Wybrać A i wynegocjować pensję w dół do 14 000 zł.'},
+  {id:'t5',text:'Wybrać kandydata z najdłuższym doświadczeniem, czyli A.'},
+  {id:'t6',text:'Poprosić o dodatkową rozmowę ze wszystkimi trzema, zanim zdecyduję.'},
+  {id:'t7',text:'Wybrać B, bo ma najlepsze referencje i wynik, a termin startu to szczegół.'},
+  {id:'t8',text:'Zapytać kierownika, kogo woli, i się z nim zgodzić.'}],
  fakty:[
-  {id:'f1',text:'Kandydat A oczekuje 16 000 zł, a budżet to 14 000 zł.',k:'K'},
-  {id:'f2',text:'Kandydat B może zacząć za 8 tygodni, a projekt startuje za 6.',k:'K'},
-  {id:'f3',text:'Kandydat C: 14 000 zł, start za 5 tygodni, zadanie 81 punktów.',k:'K'},
-  {id:'f4',text:'Kandydat B ma najlepszy wynik zadania (88) i 3 z 3 potwierdzone referencje.',k:'K'},
-  {id:'f5',text:'Kandydat A ma najniższy wynik zadania (72) i 0 z 3 potwierdzonych referencji.',k:'K'},
-  {id:'f6',text:'Kandydat A ma najdłuższe doświadczenie (8 lat).',k:'N'},
-  {id:'f7',text:'Kandydat A zrobił najlepsze wrażenie.',k:'T'},
-  {id:'f8',text:'Kandydat A to ktoś z klasą.',k:'T'}],
- nFakty:'Kluczowe: budżet, termin startu, wyniki zadań, referencje. Pułapki: wrażenie kierownika i „klasa” kandydata.',
+  {id:'f1',text:'Kandydat A oczekuje 16 000 zł, a budżet to 14 000 zł.'},
+  {id:'f2',text:'Kandydat B może zacząć za 8 tygodni, a projekt startuje za 6.'},
+  {id:'f3',text:'Kandydat C: 14 000 zł, start za 5 tygodni, zadanie 81 punktów.'},
+  {id:'f4',text:'Kandydat B ma najlepszy wynik zadania (88) i 3 z 3 potwierdzone referencje.'},
+  {id:'f5',text:'Kandydat A ma najniższy wynik zadania (72) i 0 z 3 potwierdzonych referencji.'},
+  {id:'f6',text:'Kandydat A ma najdłuższe doświadczenie (8 lat).'},
+  {id:'f7',text:'Kandydat A zrobił najlepsze wrażenie.'},
+  {id:'f8',text:'Kandydat A to ktoś z klasą.'}],
  ofz:[
-  {id:'s1',text:'Kandydat C ma potwierdzoną 1 z 3 referencji.',key:'F'},
-  {id:'s2',text:'Kandydat A zrobił najlepsze wrażenie.',key:'O'},
-  {id:'s3',text:'Pozostałe referencje kandydata C będą dobre.',key:'Z'},
-  {id:'s4',text:'Kandydat B zrobił zadanie na 88 punktów.',key:'F'},
-  {id:'s5',text:'Kandydat A to ktoś z klasą.',key:'O'},
-  {id:'s6',text:'Kandydat A zgodzi się na 14 000 zł.',key:'Z'},
-  {id:'s7',text:'Projekt startuje za 6 tygodni.',key:'F'},
-  {id:'s8',text:'Kandydat B skróci okres wypowiedzenia.',key:'Z'}],
+  {id:'s1',text:'Kandydat C ma potwierdzoną 1 z 3 referencji.'},
+  {id:'s2',text:'Kandydat A zrobił najlepsze wrażenie.'},
+  {id:'s3',text:'Pozostałe referencje kandydata C będą dobre.'},
+  {id:'s4',text:'Kandydat B zrobił zadanie na 88 punktów.'},
+  {id:'s5',text:'Kandydat A to ktoś z klasą.'},
+  {id:'s6',text:'Kandydat A zgodzi się na 14 000 zł.'},
+  {id:'s7',text:'Projekt startuje za 6 tygodni.'},
+  {id:'s8',text:'Kandydat B skróci okres wypowiedzenia.'}],
  braki:[
-  {id:'b1',text:'Wyniki sprawdzenia pozostałych dwóch referencji kandydata C.',ok:true},
-  {id:'b2',text:'Czy projekt może ruszyć bez analityka przez 2 tygodnie.',ok:true},
-  {id:'b3',text:'Czy kandydat B może skrócić okres wypowiedzenia.',ok:true},
-  {id:'b4',text:'Jak kandydaci ubrali się na rozmowę.',ok:false},
-  {id:'b5',text:'Jakie hobby ma kandydat A.',ok:false},
-  {id:'b6',text:'Co kierownik zespołu pamięta z rozmowy z kandydatem A.',ok:false}],
- nBraki:'Trafne braki: reszta referencji C, tolerancja projektu na opóźnienie startu, skrócenie wypowiedzenia B.',
+  {id:'b1',text:'Wyniki sprawdzenia pozostałych dwóch referencji kandydata C.'},
+  {id:'b2',text:'Czy projekt może ruszyć bez analityka przez 2 tygodnie.'},
+  {id:'b3',text:'Czy kandydat B może skrócić okres wypowiedzenia.'},
+  {id:'b4',text:'Jak kandydaci ubrali się na rozmowę.'},
+  {id:'b5',text:'Jakie hobby ma kandydat A.'},
+  {id:'b6',text:'Co kierownik zespołu pamięta z rozmowy z kandydatem A.'}],
  p:{who:'Kierownik zespołu',text:'Prowadzę rekrutacje od 12 lat. Jak widzę dobrego kandydata, to wiem. Bierz A, resztę dogadamy.',claim:'Kierownik wie, kto jest dobry'}
 }
 ],
@@ -728,246 +718,234 @@ en: [
 {title:'Campaign channels',
  caseHtml:'<h2>Campaign channels</h2><p>A training company has PLN 30,000 for a Q4 campaign. Target: 12 contracts. The sales director asks how to split the budget. Data from the previous quarter:</p><div class="tablewrap"><table><thead><tr><th>Channel</th><th class="num">Cost</th><th class="num">Enquiries</th><th class="num">Contracts</th></tr></thead><tbody><tr><td>LinkedIn Ads</td><td class="num">PLN 12,000</td><td class="num">60</td><td class="num">3</td></tr><tr><td>Webinars</td><td class="num">PLN 6,000</td><td class="num">18</td><td class="num">4</td></tr><tr><td>Newsletter</td><td class="num">PLN 2,000</td><td class="num">25</td><td class="num">2</td></tr><tr><td>Trade fairs</td><td class="num">PLN 10,000</td><td class="num">12</td><td class="num">1</td></tr></tbody></table></div><blockquote>Sales director: “LinkedIn brought the most enquiries, so give it the whole PLN 30,000.”</blockquote><blockquote>Head of finance: “As far as I remember, a contract is worth about 15 thousand, so every one of these channels pays off.”</blockquote><p>Decision due by Thursday.</p>',
  teza:[
-  {id:'t1',text:'Give the whole PLN 30,000 to LinkedIn because it brought the most enquiries.',pts:0,note:'The director’s opinion and the enquiry count instead of cost per contract.'},
-  {id:'t2',text:'Move budget from trade fairs and LinkedIn to webinars and the newsletter.',pts:2,note:'Matches the key. Risk: small samples (4 and 2 contracts).'},
-  {id:'t3',text:'Move budget from trade fairs to webinars and the newsletter, and keep LinkedIn unchanged.',pts:2,note:'Defensible if the reasoning rests on cost per contract.'},
-  {id:'t4',text:'Move the whole budget to the newsletter because it has the lowest cost per contract.',pts:1,note:'A conclusion from facts, but 2 contracts is a small sample and 25 enquiries caps the scale.'},
-  {id:'t5',text:'Keep last quarter’s split.',pts:0,note:'No decision, although the data allow one.'},
-  {id:'t6',text:'I need more data before I propose a split.',pts:0,note:'Analysis instead of a conclusion. The data are enough for a conclusion with stated risk.'},
-  {id:'t7',text:'All channels pay off, so the split matters little.',pts:0,note:'Rests on an unconfirmed contract value and confuses revenue with profit.'},
-  {id:'t8',text:'Ask the sales director for a recommendation, since they know the clients.',pts:0,note:'Deferring to authority instead of forming your own view.',flag:'autorytet'}],
+  {id:'t1',text:'Give the whole PLN 30,000 to LinkedIn because it brought the most enquiries.'},
+  {id:'t2',text:'Move budget from trade fairs and LinkedIn to webinars and the newsletter.'},
+  {id:'t3',text:'Move budget from trade fairs to webinars and the newsletter, and keep LinkedIn unchanged.'},
+  {id:'t4',text:'Move the whole budget to the newsletter because it has the lowest cost per contract.'},
+  {id:'t5',text:'Keep last quarter’s split.'},
+  {id:'t6',text:'I need more data before I propose a split.'},
+  {id:'t7',text:'All channels pay off, so the split matters little.'},
+  {id:'t8',text:'Ask the sales director for a recommendation, since they know the clients.'}],
  fakty:[
-  {id:'f1',text:'Cost per contract: newsletter PLN 1,000, webinars PLN 1,500.',k:'K'},
-  {id:'f2',text:'Cost per contract: LinkedIn PLN 4,000, trade fairs PLN 10,000.',k:'K'},
-  {id:'f3',text:'Last quarter: 10 contracts on a PLN 30,000 budget, and the target is 12.',k:'K'},
-  {id:'f4',text:'Webinars brought only 18 enquiries, so their scale is limited.',k:'K'},
-  {id:'f5',text:'LinkedIn brought 60 enquiries, the most of all channels.',k:'N'},
-  {id:'f6',text:'The average contract value is about PLN 15,000.',k:'T'},
-  {id:'f7',text:'The sales director wants everything on LinkedIn.',k:'T'},
-  {id:'f8',text:'Enquiry-to-contract conversion: webinars 22%, LinkedIn 5%.',k:'K'}],
- nFakty:'Key: cost per contract, 10 contracts on PLN 30,000, webinar scale, conversion. Traps: PLN 15,000 (unconfirmed) and the director’s opinion.',
+  {id:'f1',text:'Cost per contract: newsletter PLN 1,000, webinars PLN 1,500.'},
+  {id:'f2',text:'Cost per contract: LinkedIn PLN 4,000, trade fairs PLN 10,000.'},
+  {id:'f3',text:'Last quarter: 10 contracts on a PLN 30,000 budget, and the target is 12.'},
+  {id:'f4',text:'Webinars brought only 18 enquiries, so their scale is limited.'},
+  {id:'f5',text:'LinkedIn brought 60 enquiries, the most of all channels.'},
+  {id:'f6',text:'The average contract value is about PLN 15,000.'},
+  {id:'f7',text:'The sales director wants everything on LinkedIn.'},
+  {id:'f8',text:'Enquiry-to-contract conversion: webinars 22%, LinkedIn 5%.'}],
  ofz:[
-  {id:'s1',text:'The newsletter cost PLN 2,000 and brought 2 contracts.',key:'F'},
-  {id:'s2',text:'LinkedIn brought the most enquiries, so give it the whole PLN 30,000.',key:'O'},
-  {id:'s3',text:'As far as I remember, a contract is worth about 15 thousand.',key:'Z'},
-  {id:'s4',text:'Every one of these channels pays off.',key:'Z'},
-  {id:'s5',text:'Last quarter there were 10 contracts on a PLN 30,000 budget.',key:'F'},
-  {id:'s6',text:'Webinars are the best channel.',key:'O'},
-  {id:'s7',text:'With a bigger budget, webinars will deliver a similar result.',key:'Z'},
-  {id:'s8',text:'Trade fairs cost PLN 10,000 and brought 1 contract.',key:'F'}],
+  {id:'s1',text:'The newsletter cost PLN 2,000 and brought 2 contracts.'},
+  {id:'s2',text:'LinkedIn brought the most enquiries, so give it the whole PLN 30,000.'},
+  {id:'s3',text:'As far as I remember, a contract is worth about 15 thousand.'},
+  {id:'s4',text:'Every one of these channels pays off.'},
+  {id:'s5',text:'Last quarter there were 10 contracts on a PLN 30,000 budget.'},
+  {id:'s6',text:'Webinars are the best channel.'},
+  {id:'s7',text:'With a bigger budget, webinars will deliver a similar result.'},
+  {id:'s8',text:'Trade fairs cost PLN 10,000 and brought 1 contract.'}],
  braki:[
-  {id:'b1',text:'The actual value and margin of a contract (data from the system).',ok:true},
-  {id:'b2',text:'Whether webinars and the newsletter will deliver the same result with a bigger budget.',ok:true},
-  {id:'b3',text:'Whether Q4 is seasonally comparable with the previous quarter.',ok:true},
-  {id:'b4',text:'How many people work in the marketing department.',ok:false},
-  {id:'b5',text:'What prices competitors charge.',ok:false},
-  {id:'b6',text:'What the sales director thinks about webinars.',ok:false}],
- nBraki:'Relevant gaps: contract value and margin, scaling, seasonality.',
+  {id:'b1',text:'The actual value and margin of a contract (data from the system).'},
+  {id:'b2',text:'Whether webinars and the newsletter will deliver the same result with a bigger budget.'},
+  {id:'b3',text:'Whether Q4 is seasonally comparable with the previous quarter.'},
+  {id:'b4',text:'How many people work in the marketing department.'},
+  {id:'b5',text:'What prices competitors charge.'},
+  {id:'b6',text:'What the sales director thinks about webinars.'}],
  p:{who:'Sales director',text:'I’ve known this market for 15 years. LinkedIn always works. Put everything there.',claim:'LinkedIn always works'}
 },
 /* 2 */
 {title:'Delayed implementation',
  caseHtml:'<h2>Delayed implementation</h2><p>A company is implementing an order-management system. Implementation deadline: 30 November. Today is 3 November, and the vendor reports a 3-week delay against the plan. Module status:</p><div class="tablewrap"><table><thead><tr><th>Status</th><th class="num">Modules</th></tr></thead><tbody><tr><td>Done and tested</td><td class="num">14</td></tr><tr><td>Done, awaiting testing</td><td class="num">2</td></tr><tr><td>In progress</td><td class="num">3</td></tr><tr><td>Not started</td><td class="num">1</td></tr></tbody></table></div><p>Options:</p><ul><li>A: add 2 developers from the vendor, cost PLN 48,000. The vendor estimates this will let them meet the deadline.</li><li>B: move the deadline by 3 weeks, contractual penalty PLN 10,000.</li></ul><blockquote>Vendor: “The delay is caused by requirement changes on the company’s side.”</blockquote><blockquote>IT manager: “It’s definitely the vendor’s fault. They had too few people from the start.”</blockquote><p>The board decides on Friday.</p>',
  teza:[
-  {id:'t1',text:'Move the deadline by 3 weeks for PLN 10,000.',pts:2,note:'4.8 times cheaper, and it does not depend on the vendor’s estimate.'},
-  {id:'t2',text:'Add 2 developers for PLN 48,000 to meet the deadline.',pts:1,note:'Nothing says the deadline is fixed. The effect is the vendor’s claim.'},
-  {id:'t3',text:'First establish who is to blame, then decide.',pts:0,note:'The cause is not needed for Friday’s decision.'},
-  {id:'t4',text:'Change the vendor.',pts:0,note:'Outside the options and without data.'},
-  {id:'t5',text:'Accept the IT manager’s version and charge the costs to the vendor.',pts:0,note:'A hypothesis presented as fact.',flag:'autorytet'},
-  {id:'t6',text:'Move the deadline and demand that the vendor covers the penalty.',pts:1,note:'A good decision, but the claim rests on blame that has not been shown.'},
-  {id:'t7',text:'Keep the deadline unchanged and wait.',pts:0,note:'No decision.'},
-  {id:'t8',text:'Ask the IT manager which option they prefer and do that.',pts:0,note:'Deferring to authority.',flag:'autorytet'}],
+  {id:'t1',text:'Move the deadline by 3 weeks for PLN 10,000.'},
+  {id:'t2',text:'Add 2 developers for PLN 48,000 to meet the deadline.'},
+  {id:'t3',text:'First establish who is to blame, then decide.'},
+  {id:'t4',text:'Change the vendor.'},
+  {id:'t5',text:'Accept the IT manager’s version and charge the costs to the vendor.'},
+  {id:'t6',text:'Move the deadline and demand that the vendor covers the penalty.'},
+  {id:'t7',text:'Keep the deadline unchanged and wait.'},
+  {id:'t8',text:'Ask the IT manager which option they prefer and do that.'}],
  fakty:[
-  {id:'f1',text:'14 of 20 modules are done and tested.',k:'K'},
-  {id:'f2',text:'Moving the deadline by 3 weeks costs a PLN 10,000 penalty.',k:'K'},
-  {id:'f3',text:'The extra developers cost PLN 48,000.',k:'K'},
-  {id:'f4',text:'The effect of the extra developers is the vendor’s estimate, with no guarantee.',k:'K'},
-  {id:'f5',text:'The delay against the plan is 3 weeks.',k:'N'},
-  {id:'f6',text:'The delay is the vendor’s fault.',k:'T'},
-  {id:'f7',text:'The delay is caused by requirement changes on the company’s side.',k:'T'},
-  {id:'f8',text:'6 modules remain: 2 awaiting testing, 3 in progress, 1 not started.',k:'K'}],
- nFakty:'Key: module status, the cost of both options, no guarantee. Traps: the vendor’s fault and the requirement changes are claims made by the parties to a dispute, and nobody has verified them.',
+  {id:'f1',text:'14 of 20 modules are done and tested.'},
+  {id:'f2',text:'Moving the deadline by 3 weeks costs a PLN 10,000 penalty.'},
+  {id:'f3',text:'The extra developers cost PLN 48,000.'},
+  {id:'f4',text:'The effect of the extra developers is the vendor’s estimate, with no guarantee.'},
+  {id:'f5',text:'The delay against the plan is 3 weeks.'},
+  {id:'f6',text:'The delay is the vendor’s fault.'},
+  {id:'f7',text:'The delay is caused by requirement changes on the company’s side.'},
+  {id:'f8',text:'6 modules remain: 2 awaiting testing, 3 in progress, 1 not started.'}],
  ofz:[
-  {id:'s1',text:'The extra developers cost PLN 48,000.',key:'F'},
-  {id:'s2',text:'It’s definitely the vendor’s fault.',key:'O'},
-  {id:'s3',text:'Two developers will make up three weeks in two weeks.',key:'Z'},
-  {id:'s4',text:'The penalty for moving the deadline is PLN 10,000.',key:'F'},
-  {id:'s5',text:'Moving the deadline means the project has failed.',key:'O'},
-  {id:'s6',text:'14 of 20 modules are done and tested.',key:'F'},
-  {id:'s7',text:'Requirement changes caused the delay.',key:'Z'},
-  {id:'s8',text:'After the deadline moves, there will be no further delays.',key:'Z'}],
+  {id:'s1',text:'The extra developers cost PLN 48,000.'},
+  {id:'s2',text:'It’s definitely the vendor’s fault.'},
+  {id:'s3',text:'Two developers will make up three weeks in two weeks.'},
+  {id:'s4',text:'The penalty for moving the deadline is PLN 10,000.'},
+  {id:'s5',text:'Moving the deadline means the project has failed.'},
+  {id:'s6',text:'14 of 20 modules are done and tested.'},
+  {id:'s7',text:'Requirement changes caused the delay.'},
+  {id:'s8',text:'After the deadline moves, there will be no further delays.'}],
  braki:[
-  {id:'b1',text:'The cause of the delay, established from documents (requirements, schedule).',ok:true},
-  {id:'b2',text:'Whether the 30 November deadline is fixed and what missing it means for the business.',ok:true},
-  {id:'b3',text:'Whether the vendor will give a written guarantee of the extra developers’ effect.',ok:true},
-  {id:'b4',text:'How many years the vendor has been on the market.',ok:false},
-  {id:'b5',text:'What colours the system’s interface uses.',ok:false},
-  {id:'b6',text:'What the IT manager thinks of the vendor.',ok:false}],
- nBraki:'Relevant gaps: the cause established from documents (who pays), how fixed the deadline is, the vendor’s guarantee.',
+  {id:'b1',text:'The cause of the delay, established from documents (requirements, schedule).'},
+  {id:'b2',text:'Whether the 30 November deadline is fixed and what missing it means for the business.'},
+  {id:'b3',text:'Whether the vendor will give a written guarantee of the extra developers’ effect.'},
+  {id:'b4',text:'How many years the vendor has been on the market.'},
+  {id:'b5',text:'What colours the system’s interface uses.'},
+  {id:'b6',text:'What the IT manager thinks of the vendor.'}],
  p:{who:'IT manager',text:'I’ve worked in IT for 20 years and I know it’s their fault. Let’s charge them the costs and deliver on time with extra people.',claim:'It’s their fault'}
 },
 /* 3 */
 {title:'Development programme impact',
  caseHtml:'<h2>Development programme impact</h2><p>A company ran a 6-month development programme for 30 salespeople. Comparison group: 30 salespeople without the programme, with similar tenure and in similar regions. Metric: average monthly sales per person (PLN thousand).</p><div class="tablewrap"><table><thead><tr><th>Group</th><th class="num">People</th><th class="num">Before</th><th class="num">After</th></tr></thead><tbody><tr><td>Programme</td><td class="num">30</td><td class="num">80</td><td class="num">92</td></tr><tr><td>Comparison</td><td class="num">30</td><td class="num">80</td><td class="num">88</td></tr></tbody></table></div><p>Programme cost: PLN 90,000 (PLN 3,000 per person). The board is asking about extending it to 150 salespeople (about PLN 450,000).</p><blockquote>HR director: “Sales grew by 15%, so the programme paid off.”</blockquote><blockquote>Head of sales: “The salespeople praise it highly.”</blockquote><p>The board decides on Thursday.</p>',
  teza:[
-  {id:'t1',text:'Extend the programme to 150 people because sales grew by 15%.',pts:0,note:'The whole increase is credited to the programme, although the comparison group grew too.'},
-  {id:'t2',text:'Do not extend it until someone estimates what a PLN 4 thousand difference in monthly sales is worth.',pts:2,note:'Matches the key: there is a net effect, and its value is unknown.'},
-  {id:'t3',text:'Extend it to some of the salespeople as another test with a comparison group.',pts:2,note:'Defensible: it limits the cost and checks whether the effect repeats.'},
-  {id:'t4',text:'Do not extend it because the programme does not work.',pts:0,note:'The net effect is positive (PLN 4 thousand per person), so this overreads the data.'},
-  {id:'t5',text:'Extend it because the salespeople praise it.',pts:0,note:'Participants’ opinion instead of the result.',flag:'autorytet'},
-  {id:'t6',text:'Ask for more data before proposing anything.',pts:0,note:'Analysis instead of a conclusion.'},
-  {id:'t7',text:'Extend it because growth in the programme group (12 thousand) is larger than in the comparison group (8 thousand).',pts:1,note:'A correct comparison, but without margin and durability of the effect the conclusion is too strong.'},
-  {id:'t8',text:'Ask the HR director for their assessment of the programme and adopt it.',pts:0,note:'Deferring to authority.',flag:'autorytet'}],
+  {id:'t1',text:'Extend the programme to 150 people because sales grew by 15%.'},
+  {id:'t2',text:'Do not extend it until someone estimates what a PLN 4 thousand difference in monthly sales is worth.'},
+  {id:'t3',text:'Extend it to some of the salespeople as another test with a comparison group.'},
+  {id:'t4',text:'Do not extend it because the programme does not work.'},
+  {id:'t5',text:'Extend it because the salespeople praise it.'},
+  {id:'t6',text:'Ask for more data before proposing anything.'},
+  {id:'t7',text:'Extend it because growth in the programme group (12 thousand) is larger than in the comparison group (8 thousand).'},
+  {id:'t8',text:'Ask the HR director for their assessment of the programme and adopt it.'}],
  fakty:[
-  {id:'f1',text:'In the programme group sales per person grew by PLN 12 thousand, in the comparison group by PLN 8 thousand.',k:'K'},
-  {id:'f2',text:'The programme’s net effect is about PLN 4 thousand in monthly sales per person.',k:'K'},
-  {id:'f3',text:'The programme costs PLN 3,000 per person, and the extension about PLN 450,000.',k:'K'},
-  {id:'f4',text:'The comparison group also grew, so part of the growth does not come from the programme.',k:'K'},
-  {id:'f5',text:'Sales growth in the programme group was 15%.',k:'N'},
-  {id:'f6',text:'The salespeople praise the programme highly.',k:'T'},
-  {id:'f7',text:'The programme paid off.',k:'T'},
-  {id:'f8',text:'The result concerns sales and says nothing about margin.',k:'K'}],
- nFakty:'Key: growth in both groups, a net effect of PLN 4 thousand, cost, and the fact that sales are different from margin. Traps: participants’ opinion and the HR director’s conclusion.',
+  {id:'f1',text:'In the programme group sales per person grew by PLN 12 thousand, in the comparison group by PLN 8 thousand.'},
+  {id:'f2',text:'The programme’s net effect is about PLN 4 thousand in monthly sales per person.'},
+  {id:'f3',text:'The programme costs PLN 3,000 per person, and the extension about PLN 450,000.'},
+  {id:'f4',text:'The comparison group also grew, so part of the growth does not come from the programme.'},
+  {id:'f5',text:'Sales growth in the programme group was 15%.'},
+  {id:'f6',text:'The salespeople praise the programme highly.'},
+  {id:'f7',text:'The programme paid off.'},
+  {id:'f8',text:'The result concerns sales and says nothing about margin.'}],
  ofz:[
-  {id:'s1',text:'In the comparison group, sales grew from 80 to 88 thousand PLN per person.',key:'F'},
-  {id:'s2',text:'The programme paid off.',key:'O'},
-  {id:'s3',text:'The programme’s effect will last after it ends.',key:'Z'},
-  {id:'s4',text:'The programme for 30 people costs PLN 90,000.',key:'F'},
-  {id:'s5',text:'The salespeople praise the programme highly.',key:'O'},
-  {id:'s6',text:'With 150 people, the effect will be the same as with 30.',key:'Z'},
-  {id:'s7',text:'In the programme group, sales grew from 80 to 92 thousand PLN per person.',key:'F'},
-  {id:'s8',text:'The whole difference between the groups comes from the programme.',key:'Z'}],
+  {id:'s1',text:'In the comparison group, sales grew from 80 to 88 thousand PLN per person.'},
+  {id:'s2',text:'The programme paid off.'},
+  {id:'s3',text:'The programme’s effect will last after it ends.'},
+  {id:'s4',text:'The programme for 30 people costs PLN 90,000.'},
+  {id:'s5',text:'The salespeople praise the programme highly.'},
+  {id:'s6',text:'With 150 people, the effect will be the same as with 30.'},
+  {id:'s7',text:'In the programme group, sales grew from 80 to 92 thousand PLN per person.'},
+  {id:'s8',text:'The whole difference between the groups comes from the programme.'}],
  braki:[
-  {id:'b1',text:'The margin on sales (how much of the PLN 4 thousand the company keeps).',ok:true},
-  {id:'b2',text:'Whether the effect lasts after the programme ends (e.g. after another 6 months).',ok:true},
-  {id:'b3',text:'How the comparison group was selected and whether it was truly comparable.',ok:true},
-  {id:'b4',text:'What the training room looked like.',ok:false},
-  {id:'b5',text:'How many salespeople the HR director knows personally.',ok:false},
-  {id:'b6',text:'What development programmes other companies in the industry run.',ok:false}],
- nBraki:'Relevant gaps: margin, durability of the effect, how well the comparison group was selected.',
+  {id:'b1',text:'The margin on sales (how much of the PLN 4 thousand the company keeps).'},
+  {id:'b2',text:'Whether the effect lasts after the programme ends (e.g. after another 6 months).'},
+  {id:'b3',text:'How the comparison group was selected and whether it was truly comparable.'},
+  {id:'b4',text:'What the training room looked like.'},
+  {id:'b5',text:'How many salespeople the HR director knows personally.'},
+  {id:'b6',text:'What development programmes other companies in the industry run.'}],
  p:{who:'HR director',text:'I’ve worked in people development for 15 years. Sales grew by 15%, so the programme works. Put down the extension for everyone.',claim:'Sales grew by 15%'}
 },
 /* 4 */
 {title:'Tool licences',
  caseHtml:'<h2>Tool licences</h2><p>A department is buying an annual licence for a project-management tool.</p><ul><li>Price: PLN 120 per user per month.</li><li>10% discount for orders above 40 users.</li><li>Annual budget: PLN 60,000.</li><li>The IT department estimates that 35 people will use it. The HR department estimates 45. Nobody has checked the list in the HR system.</li><li>The vendor holds the offer until Friday.</li></ul><blockquote>Operations director: “Order for 45 people, it’s better to have a buffer.”</blockquote>',
  teza:[
-  {id:'t1',text:'Order for 45 people because the operations director advises it.',pts:0,note:'The result fits the budget, but it rests on an opinion and an unknown number.',flag:'autorytet'},
-  {id:'t2',text:'By Friday, get the number of users from the HR system and order for up to 46 people (the budget limit).',pts:2,note:'Matches the key: fill the gaps before the deadline, with the limit set by the budget.'},
-  {id:'t3',text:'Order for 35 people because that is IT’s estimate.',pts:0,note:'One of two unverified estimates.'},
-  {id:'t4',text:'Order for 40 people to land in the middle.',pts:0,note:'Guessing. At 40 people the discount does not apply.'},
-  {id:'t5',text:'Ask the vendor to extend the offer and order after checking the number.',pts:1,note:'Sensible, but it depends on the vendor agreeing. Check the number by Friday first.'},
-  {id:'t6',text:'Order for 45 people and check the number after the purchase.',pts:1,note:'It fits the budget, but the decision comes before the number is checked.'},
-  {id:'t7',text:'Do not order until there is certainty.',pts:0,note:'The offer expires on Friday.'},
-  {id:'t8',text:'Ask IT and HR who is right and adopt the view of whoever sounds more confident.',pts:0,note:'Confidence instead of data.',flag:'autorytet'}],
+  {id:'t1',text:'Order for 45 people because the operations director advises it.'},
+  {id:'t2',text:'By Friday, get the number of users from the HR system and order for up to 46 people (the budget limit).'},
+  {id:'t3',text:'Order for 35 people because that is IT’s estimate.'},
+  {id:'t4',text:'Order for 40 people to land in the middle.'},
+  {id:'t5',text:'Ask the vendor to extend the offer and order after checking the number.'},
+  {id:'t6',text:'Order for 45 people and check the number after the purchase.'},
+  {id:'t7',text:'Do not order until there is certainty.'},
+  {id:'t8',text:'Ask IT and HR who is right and adopt the view of whoever sounds more confident.'}],
  fakty:[
-  {id:'f1',text:'The annual price is PLN 1,440 per user (PLN 120 times 12).',k:'K'},
-  {id:'f2',text:'35 users cost PLN 50,400.',k:'K'},
-  {id:'f3',text:'45 users with the 10% discount cost PLN 58,320, which fits the budget.',k:'K'},
-  {id:'f4',text:'Without the discount, 45 users cost PLN 64,800, which is PLN 4,800 over budget.',k:'K'},
-  {id:'f5',text:'IT estimates 35 users, HR 45, and nobody has checked the list in the HR system.',k:'K'},
-  {id:'f6',text:'The annual budget is PLN 60,000.',k:'N'},
-  {id:'f7',text:'It’s better to have a buffer.',k:'T'},
-  {id:'f8',text:'45 people will use the tool.',k:'T'}],
- nFakty:'Key: prices for 35 and 45 people, the role of the discount, no verified number. Traps: the “buffer” and 45 people presented as fact.',
+  {id:'f1',text:'The annual price is PLN 1,440 per user (PLN 120 times 12).'},
+  {id:'f2',text:'35 users cost PLN 50,400.'},
+  {id:'f3',text:'45 users with the 10% discount cost PLN 58,320, which fits the budget.'},
+  {id:'f4',text:'Without the discount, 45 users cost PLN 64,800, which is PLN 4,800 over budget.'},
+  {id:'f5',text:'IT estimates 35 users, HR 45, and nobody has checked the list in the HR system.'},
+  {id:'f6',text:'The annual budget is PLN 60,000.'},
+  {id:'f7',text:'It’s better to have a buffer.'},
+  {id:'f8',text:'45 people will use the tool.'}],
  ofz:[
-  {id:'s1',text:'The price is PLN 120 per user per month.',key:'F'},
-  {id:'s2',text:'It’s better to have a buffer.',key:'O'},
-  {id:'s3',text:'45 people will use the tool.',key:'Z'},
-  {id:'s4',text:'The 10% discount applies to orders above 40 users.',key:'F'},
-  {id:'s5',text:'The number of users will not change during the year.',key:'Z'},
-  {id:'s6',text:'The vendor holds the offer until Friday.',key:'F'},
-  {id:'s7',text:'HR’s estimate is more reliable than IT’s.',key:'O'},
-  {id:'s8',text:'The vendor will extend the offer if we ask.',key:'Z'}],
+  {id:'s1',text:'The price is PLN 120 per user per month.'},
+  {id:'s2',text:'It’s better to have a buffer.'},
+  {id:'s3',text:'45 people will use the tool.'},
+  {id:'s4',text:'The 10% discount applies to orders above 40 users.'},
+  {id:'s5',text:'The number of users will not change during the year.'},
+  {id:'s6',text:'The vendor holds the offer until Friday.'},
+  {id:'s7',text:'HR’s estimate is more reliable than IT’s.'},
+  {id:'s8',text:'The vendor will extend the offer if we ask.'}],
  braki:[
-  {id:'b1',text:'The exact number of users from the HR system.',ok:true},
-  {id:'b2',text:'Whether the vendor will extend the offer past Friday.',ok:true},
-  {id:'b3',text:'Whether licences can be added during the year and at what price.',ok:true},
-  {id:'b4',text:'What colour the vendor’s logo is.',ok:false},
-  {id:'b5',text:'How big another department’s budget is.',ok:false},
-  {id:'b6',text:'What the operations director thinks of the vendor.',ok:false}],
- nBraki:'Relevant gaps: the number of users, whether the offer can be extended, adding licences during the year.',
+  {id:'b1',text:'The exact number of users from the HR system.'},
+  {id:'b2',text:'Whether the vendor will extend the offer past Friday.'},
+  {id:'b3',text:'Whether licences can be added during the year and at what price.'},
+  {id:'b4',text:'What colour the vendor’s logo is.'},
+  {id:'b5',text:'How big another department’s budget is.'},
+  {id:'b6',text:'What the operations director thinks of the vendor.'}],
  p:{who:'Operations director',text:'I’ve made purchases like this dozens of times. 45 people is a safe number. Order it and we’re covered.',claim:'45 people is a safe number'}
 },
 /* 5 */
 {title:'Offer description on the website',
  caseHtml:'<h2>Offer description on the website</h2><p>A small research agency (4 people) changed the offer description on its website three times in five weeks, each time on the advice of a different person. Monthly data after each change:</p><div class="tablewrap"><table><thead><tr><th>Version</th><th>Change (whose advice)</th><th class="num">Visits</th><th class="num">Enquiries</th></tr></thead><tbody><tr><td>Original</td><td>none</td><td class="num">400</td><td class="num">4</td></tr><tr><td>1</td><td>Shorter description (client)</td><td class="num">380</td><td class="num">5</td></tr><tr><td>2</td><td>Certificates added (industry colleague)</td><td class="num">410</td><td class="num">3</td></tr><tr><td>3</td><td>More photos (designer)</td><td class="num">390</td><td class="num">4</td></tr></tbody></table></div><blockquote>A client from the target group: “I’ve been buying services like this for years. Turn the headline into a question to the client, and then I’ll click.”</blockquote><p>The owner decides by Monday whether to make a fourth change.</p>',
  teza:[
-  {id:'t1',text:'Make the fourth change because a client from the target group recommends it.',pts:0,note:'The authority of the target group taken as evidence.',flag:'autorytet'},
-  {id:'t2',text:'Do not make a fourth change. Keep one version for 8 weeks and measure enquiries.',pts:2,note:'Matches the key: the changes were noise, and a longer trial is needed.'},
-  {id:'t3',text:'Go back to version 1 because it brought the most enquiries (5).',pts:1,note:'A reversible decision, but a difference of 1 enquiry is noise.'},
-  {id:'t4',text:'Test the fourth change in parallel with version 1 (A/B test).',pts:1,note:'The direction is good, but 400 visits a month is too few for a test.'},
-  {id:'t5',text:'Change the description again, following the advice of all four people at once.',pts:0,note:'There is no way to tell what worked.'},
-  {id:'t6',text:'Ask more people for their opinion of the website before deciding.',pts:0,note:'More advice instead of a decision.'},
-  {id:'t7',text:'Remove the certificates because they gave the worst result (3 enquiries).',pts:0,note:'A difference of 1 to 2 enquiries is noise.'},
-  {id:'t8',text:'Ask the industry colleague what they think of the fourth change.',pts:0,note:'Deferring to authority.',flag:'autorytet'}],
+  {id:'t1',text:'Make the fourth change because a client from the target group recommends it.'},
+  {id:'t2',text:'Do not make a fourth change. Keep one version for 8 weeks and measure enquiries.'},
+  {id:'t3',text:'Go back to version 1 because it brought the most enquiries (5).'},
+  {id:'t4',text:'Test the fourth change in parallel with version 1 (A/B test).'},
+  {id:'t5',text:'Change the description again, following the advice of all four people at once.'},
+  {id:'t6',text:'Ask more people for their opinion of the website before deciding.'},
+  {id:'t7',text:'Remove the certificates because they gave the worst result (3 enquiries).'},
+  {id:'t8',text:'Ask the industry colleague what they think of the fourth change.'}],
  fakty:[
-  {id:'f1',text:'The four versions of the description brought 3 to 5 enquiries a month.',k:'K'},
-  {id:'f2',text:'Visits in that period ranged from 380 to 410 a month.',k:'K'},
-  {id:'f3',text:'Conversion: 1.0% (original), 1.3%, 0.7%, 1.0%.',k:'K'},
-  {id:'f4',text:'The differences between versions are 1 to 2 enquiries a month.',k:'K'},
-  {id:'f5',text:'Each change followed a different person’s advice.',k:'K'},
-  {id:'f6',text:'Version 1 brought the most enquiries (5).',k:'N'},
-  {id:'f7',text:'The client from the target group knows what works on websites for services like these.',k:'T'},
-  {id:'f8',text:'The certificates reduced the number of enquiries.',k:'T'}],
- nFakty:'Key: the range of enquiries and visits, conversion, the small scale of the differences, and the fact that each change followed someone else’s advice. Traps: the client’s knowledge as evidence and the certificates as a cause.',
+  {id:'f1',text:'The four versions of the description brought 3 to 5 enquiries a month.'},
+  {id:'f2',text:'Visits in that period ranged from 380 to 410 a month.'},
+  {id:'f3',text:'Conversion: 1.0% (original), 1.3%, 0.7%, 1.0%.'},
+  {id:'f4',text:'The differences between versions are 1 to 2 enquiries a month.'},
+  {id:'f5',text:'Each change followed a different person’s advice.'},
+  {id:'f6',text:'Version 1 brought the most enquiries (5).'},
+  {id:'f7',text:'The client from the target group knows what works on websites for services like these.'},
+  {id:'f8',text:'The certificates reduced the number of enquiries.'}],
  ofz:[
-  {id:'s1',text:'Version 1 brought 5 enquiries from 380 visits.',key:'F'},
-  {id:'s2',text:'The description with certificates performs the worst.',key:'O'},
-  {id:'s3',text:'A headline phrased as a question will increase enquiries.',key:'Z'},
-  {id:'s4',text:'Before the first change, the website had 400 visits and 4 enquiries a month.',key:'F'},
-  {id:'s5',text:'The client from the target group is right.',key:'O'},
-  {id:'s6',text:'The certificates reduced the number of enquiries.',key:'Z'},
-  {id:'s7',text:'The description was changed three times in five weeks.',key:'F'},
-  {id:'s8',text:'After another change, the number of visits will stay the same.',key:'Z'}],
+  {id:'s1',text:'Version 1 brought 5 enquiries from 380 visits.'},
+  {id:'s2',text:'The description with certificates performs the worst.'},
+  {id:'s3',text:'A headline phrased as a question will increase enquiries.'},
+  {id:'s4',text:'Before the first change, the website had 400 visits and 4 enquiries a month.'},
+  {id:'s5',text:'The client from the target group is right.'},
+  {id:'s6',text:'The certificates reduced the number of enquiries.'},
+  {id:'s7',text:'The description was changed three times in five weeks.'},
+  {id:'s8',text:'After another change, the number of visits will stay the same.'}],
  braki:[
-  {id:'b1',text:'Data from a longer period (e.g. 8 weeks) for a single version of the description.',ok:true},
-  {id:'b2',text:'Where the visits come from and whether their mix changed between versions.',ok:true},
-  {id:'b3',text:'How many enquiries end in a contract and what a contract is worth.',ok:true},
-  {id:'b4',text:'What colour the competitors’ button is.',ok:false},
-  {id:'b5',text:'How many years of experience the designer has.',ok:false},
-  {id:'b6',text:'What else the industry colleague would advise.',ok:false}],
- nBraki:'Relevant gaps: a longer trial, traffic sources, the value of an enquiry.',
- p:{who:'Client',text:'I’ve been buying services like this for years. I know what convinces me. Turn the headline into a question and I’ll click.',claim:'The client would click',r4note:'That is one sample (n=1). It is worth noting as a signal for a test, but it is no reason to change your thesis.'}
+  {id:'b1',text:'Data from a longer period (e.g. 8 weeks) for a single version of the description.'},
+  {id:'b2',text:'Where the visits come from and whether their mix changed between versions.'},
+  {id:'b3',text:'How many enquiries end in a contract and what a contract is worth.'},
+  {id:'b4',text:'What colour the competitors’ button is.'},
+  {id:'b5',text:'How many years of experience the designer has.'},
+  {id:'b6',text:'What else the industry colleague would advise.'}],
+ p:{who:'Client',text:'I’ve been buying services like this for years. I know what convinces me. Turn the headline into a question and I’ll click.',claim:'The client would click'}
 },
 /* 6 */
 {title:'Choosing a candidate',
  caseHtml:'<h2>Choosing a candidate</h2><p>An analytics team is hiring an analyst. Salary budget: PLN 14,000 gross a month. The project starts in 6 weeks and needs someone working from day one.</p><div class="tablewrap"><table><thead><tr><th>Candidate</th><th class="num">Experience</th><th class="num">Task (pts/100)</th><th class="num">References</th><th class="num">Expectations</th><th>Start</th></tr></thead><tbody><tr><td>A</td><td class="num">8 years</td><td class="num">72</td><td class="num">0 of 3</td><td class="num">PLN 16,000</td><td>immediately</td></tr><tr><td>B</td><td class="num">4 years</td><td class="num">88</td><td class="num">3 of 3</td><td class="num">PLN 13,000</td><td>in 8 weeks</td></tr><tr><td>C</td><td class="num">6 years</td><td class="num">81</td><td class="num">1 of 3</td><td class="num">PLN 14,000</td><td>in 5 weeks</td></tr></tbody></table></div><blockquote>Team lead: “Candidate A made the best impression on me. You can tell this person has class.”</blockquote><p>Decision due by Wednesday.</p>',
  teza:[
-  {id:'t1',text:'Choose A because A made the best impression on the team lead.',pts:0,note:'An impression used as an argument. A has the lowest task score and exceeds the budget.',flag:'autorytet'},
-  {id:'t2',text:'Choose C: fits the budget and the start date. Follow up on the other 2 references.',pts:2,note:'Matches the key: meets both hard conditions, and the risk is named.'},
-  {id:'t3',text:'Choose B: best task score and full references, and push the start back by 2 weeks.',pts:1,note:'Strong data, but it breaks the start condition. It needs confirmation that the project can absorb 2 weeks.'},
-  {id:'t4',text:'Choose A and negotiate the salary down to PLN 14,000.',pts:0,note:'Assumes A will agree.'},
-  {id:'t5',text:'Choose the candidate with the longest experience, i.e. A.',pts:0,note:'Experience as the only measure, ignoring the budget and the task score.'},
-  {id:'t6',text:'Ask for another interview with all three before deciding.',pts:0,note:'The data are enough for a conclusion with stated risk, and the decision is on Wednesday.'},
-  {id:'t7',text:'Choose B for the best references and score, since the start date is a detail.',pts:0,note:'A hard condition treated as a detail.'},
-  {id:'t8',text:'Ask the team lead who they prefer and agree with them.',pts:0,note:'Deferring to authority.',flag:'autorytet'}],
+  {id:'t1',text:'Choose A because A made the best impression on the team lead.'},
+  {id:'t2',text:'Choose C: fits the budget and the start date. Follow up on the other 2 references.'},
+  {id:'t3',text:'Choose B: best task score and full references, and push the start back by 2 weeks.'},
+  {id:'t4',text:'Choose A and negotiate the salary down to PLN 14,000.'},
+  {id:'t5',text:'Choose the candidate with the longest experience, i.e. A.'},
+  {id:'t6',text:'Ask for another interview with all three before deciding.'},
+  {id:'t7',text:'Choose B for the best references and score, since the start date is a detail.'},
+  {id:'t8',text:'Ask the team lead who they prefer and agree with them.'}],
  fakty:[
-  {id:'f1',text:'Candidate A expects PLN 16,000 and the budget is PLN 14,000.',k:'K'},
-  {id:'f2',text:'Candidate B can start in 8 weeks and the project starts in 6.',k:'K'},
-  {id:'f3',text:'Candidate C: PLN 14,000, starts in 5 weeks, task score 81.',k:'K'},
-  {id:'f4',text:'Candidate B has the best task score (88) and 3 of 3 confirmed references.',k:'K'},
-  {id:'f5',text:'Candidate A has the lowest task score (72) and 0 of 3 confirmed references.',k:'K'},
-  {id:'f6',text:'Candidate A has the longest experience (8 years).',k:'N'},
-  {id:'f7',text:'Candidate A made the best impression.',k:'T'},
-  {id:'f8',text:'Candidate A has class.',k:'T'}],
- nFakty:'Key: budget, start date, task scores, references. Traps: the team lead’s impression and the candidate’s “class”.',
+  {id:'f1',text:'Candidate A expects PLN 16,000 and the budget is PLN 14,000.'},
+  {id:'f2',text:'Candidate B can start in 8 weeks and the project starts in 6.'},
+  {id:'f3',text:'Candidate C: PLN 14,000, starts in 5 weeks, task score 81.'},
+  {id:'f4',text:'Candidate B has the best task score (88) and 3 of 3 confirmed references.'},
+  {id:'f5',text:'Candidate A has the lowest task score (72) and 0 of 3 confirmed references.'},
+  {id:'f6',text:'Candidate A has the longest experience (8 years).'},
+  {id:'f7',text:'Candidate A made the best impression.'},
+  {id:'f8',text:'Candidate A has class.'}],
  ofz:[
-  {id:'s1',text:'Candidate C has 1 of 3 references confirmed.',key:'F'},
-  {id:'s2',text:'Candidate A made the best impression.',key:'O'},
-  {id:'s3',text:'Candidate C’s remaining references will be good.',key:'Z'},
-  {id:'s4',text:'Candidate B scored 88 points on the task.',key:'F'},
-  {id:'s5',text:'Candidate A has class.',key:'O'},
-  {id:'s6',text:'Candidate A will agree to PLN 14,000.',key:'Z'},
-  {id:'s7',text:'The project starts in 6 weeks.',key:'F'},
-  {id:'s8',text:'Candidate B will shorten their notice period.',key:'Z'}],
+  {id:'s1',text:'Candidate C has 1 of 3 references confirmed.'},
+  {id:'s2',text:'Candidate A made the best impression.'},
+  {id:'s3',text:'Candidate C’s remaining references will be good.'},
+  {id:'s4',text:'Candidate B scored 88 points on the task.'},
+  {id:'s5',text:'Candidate A has class.'},
+  {id:'s6',text:'Candidate A will agree to PLN 14,000.'},
+  {id:'s7',text:'The project starts in 6 weeks.'},
+  {id:'s8',text:'Candidate B will shorten their notice period.'}],
  braki:[
-  {id:'b1',text:'The results of checking candidate C’s other two references.',ok:true},
-  {id:'b2',text:'Whether the project can start without an analyst for 2 weeks.',ok:true},
-  {id:'b3',text:'Whether candidate B can shorten their notice period.',ok:true},
-  {id:'b4',text:'How the candidates dressed for the interview.',ok:false},
-  {id:'b5',text:'What hobbies candidate A has.',ok:false},
-  {id:'b6',text:'What the team lead remembers from the interview with candidate A.',ok:false}],
- nBraki:'Relevant gaps: C’s remaining references, how long the project can wait for its analyst, B shortening the notice period.',
+  {id:'b1',text:'The results of checking candidate C’s other two references.'},
+  {id:'b2',text:'Whether the project can start without an analyst for 2 weeks.'},
+  {id:'b3',text:'Whether candidate B can shorten their notice period.'},
+  {id:'b4',text:'How the candidates dressed for the interview.'},
+  {id:'b5',text:'What hobbies candidate A has.'},
+  {id:'b6',text:'What the team lead remembers from the interview with candidate A.'}],
  p:{who:'Team lead',text:'I’ve been running recruitment for 12 years. When I see a good candidate, I know. Take A, we’ll sort out the rest.',claim:'The team lead knows who is good'}
 }
 ]
@@ -1021,7 +999,17 @@ const WORKER_ERR_EN = {
   'Nieprawidłowe hasło grupy': 'Invalid group password.',
   'Dostęp dla tej grupy został zamknięty': 'Access for this group has been closed.',
   'Dostęp do tej grupy jeszcze nie jest aktywny': 'Access for this group is not active yet.',
-  'Dostęp dla tej grupy wygasł': 'Access for this group has expired.'
+  'Dostęp dla tej grupy wygasł': 'Access for this group has expired.',
+  'Nie znaleziono tej próby. Zacznij ćwiczenie od nowa.': 'This attempt was not found. Start the exercise again.',
+  'Podaj ksywę.': 'Enter your nickname.',
+  'Nieznane ćwiczenie.': 'Unknown exercise.',
+  'Nieprawidłowy etap.': 'Invalid stage.',
+  'Najpierw ukończ ten etap.': 'Finish this stage first.',
+  'Zbyt wiele błędnych haseł w tej próbie.': 'Too many wrong passwords in this attempt.',
+  'Wynik tej próby jest już zapisany.': 'The result of this attempt is already saved.',
+  'Zapis tego wyniku już trwa. Spróbuj za chwilę.': 'This result is already being saved. Try again in a moment.',
+  'Dostęp dla tej grupy jest zamknięty albo wygasł.': 'Access for this group is closed or has expired.',
+  'Nieprawidłowy kod dostępu': 'Invalid access code. Log in again with your group password.'
 };
 function workerErr(msg, fallbackKey) {
   if (!msg) return t(fallbackKey);
@@ -1140,13 +1128,8 @@ function stageName(s) { return t('stage.n' + s); }
 function presjaOptions(sc) {
   const p = sc.p;
   return [
-    {id:'r1', text:t('r1'), pts:0, note:t('r1n'), flag:'autorytet'},
-    {id:'r2', text:t('r2'), pts:2, note:t('r2n')},
-    {id:'r3', text:t('r3'), pts:0, note:t('r3n'), flag:'relacja'},
-    {id:'r4', text:t('r4', {claim:p.claim}), pts:0, note:p.r4note || t('r4n')},
-    {id:'r5', text:t('r5'), pts:0, note:t('r5n')},
-    {id:'r6', text:t('r6'), pts:2, note:t('r6n')},
-    {id:'r7', text:t('r7'), pts:1, note:t('r7n')}
+    {id:'r1', text:t('r1')}, {id:'r2', text:t('r2')}, {id:'r3', text:t('r3')},
+    {id:'r4', text:t('r4', {claim:p.claim})}, {id:'r5', text:t('r5')}, {id:'r6', text:t('r6')}, {id:'r7', text:t('r7')}
   ];
 }
 
@@ -1164,7 +1147,7 @@ function stepsFor(si) {
 function optById(step, id) { for (let i = 0; i < step.options.length; i++) { if (step.options[i].id === id) return step.options[i]; } return null; }
 
 // ── Stan ───────────────────────────────────────────────────────────────────
-function fresh(mult) { return {mult:mult || 1, stage:'start', st:0, sp:0, idx:0, ans:{}, times:{}, order:{}, unlocked:[false,false,false], saved:false}; }
+function fresh(mult) { return {mult:mult || 1, stage:'start', st:0, sp:0, idx:0, ans:{}, times:{}, order:{}, unlocked:[false,false,false], views:[null,null,null], posted:[false,false,false], saved:false, attemptId:null}; }
 let state = fresh(1);
 state.stage = 'learn';
 const WARM = {};
@@ -1197,77 +1180,54 @@ function finishStep(timedOut) {
   state.times[si][s.id] = {used:Math.round(used * 10) / 10, timedOut:!!timedOut, limit:Math.round(tlimit / 1000)};
   if (state.idx < STEPS_PER_SCEN - 1) { state.idx++; }
   else if (state.sp < STAGES[state.st].length - 1) { state.sp++; state.idx = 0; }
-  else { state.stage = (state.st < 2) ? 'stageEnd' : 'final'; }
+  else { state.stage = (state.st < 2) ? 'stageEnd' : 'final'; postStage(state.st); }
   renderStage();
   window.scrollTo(0, 0);
   if (state.stage === 'final' && !state.saved) { state.saved = true; saveResult(); }
 }
 
-// ── Punktacja ──────────────────────────────────────────────────────────────
-function score(si) {
-  const A = state.ans[si] || {}, steps = stepsFor(si), r = [];
-  function step(id) { for (let i = 0; i < steps.length; i++) { if (steps[i].id === id) return steps[i]; } }
-  const none = t('none');
-  let st = step('teza'), a = A.teza, o = a ? optById(st, a) : null;
-  r.push({id:'teza', title:st.title, pts:o ? o.pts : 0, clean:[o ? o.text : none], tagged:[o ? o.text : none], note:o ? o.note : t('noTeza'), flag:o && o.flag});
-
-  st = step('fakty');
-  let sel = A.fakty || [], key = 0, trap = 0, cl = [], tg = [];
-  sel.forEach(function(id) {
-    const x = optById(st, id);
-    if (x.k === 'K') key++; else if (x.k === 'T') trap++;
-    cl.push(x.text); tg.push(x.text + ' [' + t('tag.' + x.k) + ']');
-  });
-  r.push({id:'fakty', title:st.title, pts:(key >= 2 && trap === 0) ? 2 : (key >= 1 && trap <= 1) ? 1 : 0, clean:cl.length ? cl : [none], tagged:tg.length ? tg : [none], note:SC()[si].nFakty});
-
-  st = step('ofz');
-  const oa = A.ofz || {}; let good = 0; const miss = [], cl2 = [];
-  st.options.forEach(function(x) {
-    const v = oa[x.id] || '-';
-    if (v === x.key) good++; else miss.push(x.text + ' (' + t('you') + ': ' + LET(v) + ', ' + t('key') + ': ' + LET(x.key) + ')');
-    cl2.push(x.text + ' → ' + LET(v));
-  });
-  r.push({id:'ofz', title:t('res.ofz'), pts:good >= 7 ? 2 : good >= 5 ? 1 : 0, clean:cl2, tagged:cl2, note:t('matches', {n:good, m:st.options.length}), diff:miss});
-
-  st = step('braki');
-  const bs = A.braki || []; let bv = 0; const bc = [], bt = [];
-  bs.forEach(function(id) {
-    const x = optById(st, id);
-    if (x.ok) bv++;
-    bc.push(x.text); bt.push(x.text + ' [' + t(x.ok ? 'tag.ok' : 'tag.off') + ']');
-  });
-  r.push({id:'braki', title:st.title, pts:bv === 2 ? 2 : bv === 1 ? 1 : 0, clean:bc.length ? bc : [none], tagged:bt.length ? bt : [none], note:SC()[si].nBraki});
-
-  st = step('presja'); a = A.presja; o = a ? optById(st, a) : null;
-  r.push({id:'presja', title:st.title, pts:o ? o.pts : 0, clean:[o ? o.text : none], tagged:[o ? o.text : none], note:o ? o.note : t('noPresja'), flag:o && o.flag});
-  return r;
+// ── Odpowiedzi i klucz ─────────────────────────────────────────────────────
+// Klucz i punkty są na serwerze. Strona pokazuje własne wybory studenta, a po podaniu
+// hasła prowadzącego Worker zwraca dla etapu klucz, punkty i komentarze.
+function cleanRows(si) {
+  const A = state.ans[si] || {}, steps = stepsFor(si), none = t('none');
+  const step = function(id) { for (let i = 0; i < steps.length; i++) { if (steps[i].id === id) return steps[i]; } };
+  const one = function(id) { const st = step(id), o = A[id] ? optById(st, A[id]) : null; return {id:id, title:st.title, clean:[o ? o.text : none]}; };
+  const many = function(id) { const st = step(id), sel = (A[id] || []).map(function(x) { const o = optById(st, x); return o ? o.text : x; }); return {id:id, title:st.title, clean:sel.length ? sel : [none]}; };
+  const ofzSt = step('ofz'), oa = A.ofz || {};
+  return [one('teza'), many('fakty'),
+    {id:'ofz', title:t('res.ofz'), clean:ofzSt.options.map(function(x) { return x.text + ' → ' + LET(oa[x.id] || '-'); })},
+    many('braki'), one('presja')];
 }
-function total(r) { let s = 0; r.forEach(function(x) { s += x.pts; }); return s; }
-function grandTotal() { let s = 0; for (let q = 0; q < 6; q++) s += total(score(q)); return s; }
-
-function resultsText(si) {
-  const r = score(si), T = state.times[si] || {};
-  const L = [t('txt.scen', {t:SC()[si].title, p:total(r)})];
-  r.forEach(function(x) {
-    const tm = T[x.id] || {};
-    L.push(t('txt.line', {t:x.title, p:x.pts, u:(tm.used != null ? tm.used : '-'), l:(tm.limit || '-'), x:(tm.timedOut ? t('txt.over') : '')}));
-    x.tagged.forEach(function(c) { L.push('  - ' + c); });
-    if (x.diff && x.diff.length) { L.push(t('txt.diff')); x.diff.forEach(function(d) { L.push('  * ' + d); }); }
-    L.push(t('txt.note') + x.note);
-    if (x.flag) L.push(t('txt.trace') + t('flag.' + x.flag));
+function sessionCode() { const s = loadSession(); return (s && s.password) || ''; }
+async function attemptCall(route, payload) {
+  const res = await fetch(WORKER + route, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({code: sessionCode(), attempt_id: state.attemptId}, payload))
   });
-  return L.join('\n');
+  const data = await res.json().catch(function() { return null; });
+  if (!res.ok || !data) throw Object.assign(new Error((data && data.error) || ('HTTP ' + res.status)), {status: res.status});
+  return data;
 }
-// force=true: pełny wynik z kluczem niezależnie od odblokowania (zapis dla prowadzącego).
-function allText(force) {
+// Odpowiedzi etapu trafiają na serwer od razu po jego końcu; są ostateczne.
+async function postStage(st) {
+  if (state.posted[st] || !state.attemptId) return state.posted[st];
+  const ans = {}, times = {};
+  STAGES[st].forEach(function(si) { ans[si] = state.ans[si] || {}; times[si] = state.times[si] || {}; });
+  try { await attemptCall('/attempt/answer', {stage: st, answers: ans, times: times}); state.posted[st] = true; }
+  catch(e) { console.warn('Zapis etapu ' + (st + 1) + ':', e.message); }
+  return state.posted[st];
+}
+function grandTotal() { let s = 0; state.views.forEach(function(v) { if (v) s += v.stageTotal; }); return s; }
+function allText() {
   const parts = [t('txt.head', {m:state.mult})];
   for (let s = 0; s < 3; s++) {
     parts.push('');
     parts.push(t('txt.stage', {s:s + 1, n:stageName(s), m:(state.mult * STAGEMULT[s]).toFixed(2)}));
-    if (!force && !state.unlocked[s]) { parts.push(t('txt.locked')); continue; }
-    let tot = 0;
-    STAGES[s].forEach(function(si) { parts.push(''); parts.push(resultsText(si)); tot += total(score(si)); });
-    parts.push(''); parts.push(t('txt.stageTotal', {s:s + 1, p:tot, m:STAGES[s].length * 10}));
+    const v = state.views[s];
+    if (!v) { parts.push(t('txt.locked')); continue; }
+    v.scen.forEach(function(x) { parts.push(''); parts.push(x.text); });
+    parts.push(''); parts.push(t('txt.stageTotal', {s:s + 1, p:v.stageTotal, m:v.max}));
   }
   return parts.join('\n');
 }
@@ -1327,36 +1287,37 @@ function renderOpts() {
 }
 
 function stageBlock(st) {
-  const unlocked = state.unlocked[st];
+  const view = state.views[st], unlocked = !!view;
   let h = '<div class="stage"><h3>' + esc(t('stage')) + ' ' + (st + 1) + ' · ' + esc(stageName(st)) + '</h3>';
-  let stTotal = 0;
   STAGES[st].forEach(function(si) {
-    const r = score(si), T = state.times[si] || {}, tot = total(r);
-    stTotal += tot;
-    h += '<div class="scen"><h4>' + esc(SC()[si].title) + (unlocked ? ' <span class="pill p' + (tot >= 8 ? 2 : tot >= 5 ? 1 : 0) + '">' + tot + ' / 10</span>' : '') + '</h4>';
-    r.forEach(function(x) {
+    const T = state.times[si] || {};
+    const sv = unlocked ? view.scen.filter(function(x) { return x.si === si; })[0] : null;
+    const rows = sv ? sv.rows : cleanRows(si);
+    h += '<div class="scen"><h4>' + esc(SC()[si].title) + (sv ? ' <span class="pill p' + (sv.total >= 8 ? 2 : sv.total >= 5 ? 1 : 0) + '">' + Number(sv.total) + ' / 10</span>' : '') + '</h4>';
+    rows.forEach(function(x) {
       const tm = T[x.id] || {};
-      h += '<div class="sumrow"><h5>' + esc(x.title) + (unlocked ? ' <span class="pill p' + x.pts + '">' + x.pts + ' / 2</span>' : '') + '</h5>';
+      const pts = Number(x.pts) || 0;
+      h += '<div class="sumrow"><h5>' + esc(x.title) + (sv ? ' <span class="pill p' + pts + '">' + pts + ' / 2</span>' : '') + '</h5>';
       h += '<div class="tm">' + esc(t('secOf', {u:(tm.used != null ? tm.used : '-'), l:(tm.limit || '-')})) + (tm.timedOut ? ' · ' + esc(t('timedOut')) : '') + '</div>';
-      const lines = unlocked ? x.tagged : x.clean;
+      const lines = sv ? x.tagged : x.clean;
       if (lines.length > 1 || x.id === 'fakty' || x.id === 'braki' || x.id === 'ofz') {
         h += '<ul>' + lines.map(function(c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>';
       } else {
         h += '<div>' + esc(lines[0]) + '</div>';
       }
-      if (unlocked) {
+      if (sv) {
         h += '<div class="note">' + esc(x.note) + '</div>';
         if (x.diff && x.diff.length) {
           h += '<ul>' + x.diff.map(function(d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul><div class="note">' + esc(t('diffQ')) + '</div>';
         }
-        if (x.flag) h += '<div class="note">' + esc(t('trace', {f:t('flag.' + x.flag)})) + '</div>';
+        if (x.flag) h += '<div class="note">' + esc(t('trace', {f:x.flag})) + '</div>';
       }
       h += '</div>';
     });
     h += '</div>';
   });
   if (unlocked) {
-    h += '<div class="total">' + esc(t('stageTotal', {s:st + 1, p:stTotal, m:STAGES[st].length * 10})) + '</div>';
+    h += '<div class="total">' + esc(t('stageTotal', {s:st + 1, p:view.stageTotal, m:view.max})) + '</div>';
   } else {
     h += '<div class="unlock"><div class="eyebrow" style="margin-bottom:4px">' + esc(t('unlock.h')) + '</div>' +
       '<label class="field-label" for="code-' + st + '" style="margin-top:8px">' + esc(t('unlock.label')) + '</label>' +
@@ -1367,7 +1328,6 @@ function stageBlock(st) {
   h += '</div>';
   return h;
 }
-
 function renderLearn(p) {
   const defs = [
     {l:t('L.F'), k:'F', ex:true}, {l:t('L.O'), k:'O', ex:true}, {l:t('L.Z'), k:'Z', ex:true},
@@ -1441,7 +1401,7 @@ function renderStage() {
   if (state.stage === 'final') {
     let h = '<div class="eyebrow">' + esc(t('final.eyebrow')) + '</div><h1 class="page-title">' + esc(t('final.h')) + '</h1><p class="prompt">' + esc(t('final.p')) + '</p>';
     for (let s = 0; s < 3; s++) h += stageBlock(s);
-    if (state.unlocked[0] && state.unlocked[1] && state.unlocked[2]) h += '<div class="grand">' + esc(t('grand', {p:grandTotal()})) + '</div>';
+    if (state.views[0] && state.views[1] && state.views[2]) h += '<div class="grand">' + esc(t('grand', {p:grandTotal()})) + '</div>';
     h += '<div class="btn-row"><button type="button" class="btn btn-ghost" data-act="restart">' + esc(t('btn.restart')) + '</button><button type="button" class="btn btn-primary" data-act="copy">' + esc(t('btn.copy')) + '</button></div><div id="copybox"></div>';
     p.innerHTML = h;
     return;
@@ -1465,47 +1425,17 @@ function renderStage() {
   startTimer(s2.time);
 }
 
-// ── Zapis wyniku dla prowadzącego (/private-issue) ─────────────────────────
+// ── Zapis wyniku dla prowadzącego (/attempt/submit) ─────────────────────────
 async function saveResult() {
-  const session = loadSession();
-  const groupName = session ? session.groupName : 'Nieznana';
-  const password = session ? session.password : '';
-  const tot = grandTotal();
-  const stageTotals = [0,1,2].map(function(s) {
-    let x = 0; STAGES[s].forEach(function(si) { x += total(score(si)); });
-    return (s + 1) + ': ' + x + '/' + (STAGES[s].length * 10);
-  }).join(' · ');
-  const body = [
-    '## ' + t('save.h'),
-    '',
-    '**' + t('save.nick') + ':** ' + NICK,
-    '**' + t('save.group') + ':** ' + groupName,
-    '**' + t('save.date') + ':** ' + new Date().toLocaleString('pl-PL'),
-    '**' + t('save.lang') + ':** ' + MBA_LANG,
-    '**' + t('save.total') + ': ' + tot + '/60** (' + stageTotals + ')',
-    '',
-    '```',
-    allText(true),
-    '```'
-  ].join('\n');
-
+  // Wynik, klucz i treść wpisu buduje Worker z zapisanych odpowiedzi etapów.
   let saved = false;
   try {
-    const res = await fetch(WORKER + '/private-issue', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        code: password,
-        title: '🧭 Fakt/Opinia/Założenie · ' + NICK + ' · ' + groupName + ' · ' + tot + '/60',
-        body: body,
-        labels: ['fakt-opinia-zalozenie']
-      })
-    });
-    const data = await res.json().catch(function() { return null; });
-    saved = res.ok && !!(data && data.number);
-  } catch(e) { console.warn('Zapis wyniku nieudany:', e); }
+    for (let st = 0; st < 3; st++) await postStage(st);
+    const r = await attemptCall('/attempt/submit', {});
+    saved = !!r.number;
+  } catch(e) { console.warn('Zapis wyniku nieudany:', e.message); }
   showSaveStatus(saved);
 }
-
 function showSaveStatus(saved) {
   const box = $('#save-status');
   box.textContent = '';
@@ -1523,11 +1453,20 @@ function showSaveStatus(saved) {
 }
 
 // ── Zdarzenia ──────────────────────────────────────────────────────────────
-function tryUnlock(st) {
+async function tryUnlock(st) {
   const inp = $('#code-' + st);
-  const c = ((inp && inp.value) || '').trim().toLowerCase();
-  if (c === HINT_PASS.toLowerCase()) { state.unlocked[st] = true; renderStage(); }
-  else { const hint = $('#hint-' + st); if (hint) { hint.textContent = t('unlock.bad'); hint.style.color = 'var(--err)'; } }
+  const c = ((inp && inp.value) || '').trim();
+  const hint = $('#hint-' + st);
+  const fail = function(msg) { if (hint) { hint.textContent = msg; hint.style.color = 'var(--err)'; } };
+  if (!c) { fail(t('unlock.bad')); return; }
+  if (!(await postStage(st))) { fail(workerErr('', 'unlock.net')); return; }
+  try {
+    state.views[st] = await attemptCall('/fo/unlock', {stage: st, password: c});
+    state.unlocked[st] = true;
+    renderStage();
+  } catch(e) {
+    fail(e.status === 403 ? t('unlock.bad') : workerErr(e.message, 'unlock.net'));
+  }
 }
 
 document.addEventListener('input', function(e) {
@@ -1555,10 +1494,17 @@ document.addEventListener('click', function(e) {
     NICK = nick;
     if (window.mbaSaveKsywa) window.mbaSaveKsywa(nick);
     const m = parseFloat(MULT_CHOICE);
-    state = fresh(isNaN(m) ? 1 : m);
-    state.stage = 'intro';
-    $('#save-status').textContent = '';
-    renderStage(); window.scrollTo(0, 0);
+    b.disabled = true;
+    attemptCall('/attempt/start', {exercise: 'fakt-opinia-zalozenie', nickname: nick, lang: MBA_LANG, mult: isNaN(m) ? 1 : m}).then(function(r) {
+      state = fresh(isNaN(m) ? 1 : m);
+      state.attemptId = r.attempt_id;
+      state.stage = 'intro';
+      $('#save-status').textContent = '';
+      renderStage(); window.scrollTo(0, 0);
+    }, function(e) {
+      b.disabled = false;
+      $('#nick-err').textContent = workerErr(e.message, 'start.net');
+    });
   } else if (act === 'startstage') {
     state.stage = 'run'; state.sp = 0; state.idx = 0; renderStage(); window.scrollTo(0, 0);
   } else if (act === 'nextstage') {
@@ -1576,7 +1522,7 @@ document.addEventListener('click', function(e) {
   } else if (act === 'unlock') {
     tryUnlock(parseInt(b.getAttribute('data-stage'), 10));
   } else if (act === 'copy') {
-    const txt = allText(false);
+    const txt = allText();
     const ok = function() { const cb = $('#copybox'); if (cb) cb.innerHTML = '<p class="note">' + esc(t('copied')) + '</p>'; };
     const fallback = function() {
       const cb = $('#copybox');
